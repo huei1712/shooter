@@ -215,11 +215,11 @@ function moveStep(p, dt, map, emit) {
     if (p.coyote > 0) {
       p.vy = -JUMP_V; p.coyote = 0; p.jumpBuf = 0; p.jumping = true; p.onGround = false;
       p.squash = -0.22;
-      if (emit) emit('dust', { pid: p.id, x: p.x + PW / 2, y: p.y + PH, n: 6 });
+      if (emit) emit('dust', { pid: p.id, pr: 1, x: p.x + PW / 2, y: p.y + PH, n: 6 });
     } else if (p.airJumps > 0) {
       p.vy = -AIR_JUMP_V; p.airJumps--; p.jumpBuf = 0; p.jumping = true;
       p.squash = -0.18;
-      if (emit) emit('jring', { pid: p.id, x: p.x + PW / 2, y: p.y + PH });
+      if (emit) emit('jring', { pid: p.id, pr: 1, x: p.x + PW / 2, y: p.y + PH });
     }
   }
   if (p.jumping && !inp.jumpHeld && p.vy < 0) { p.vy *= JUMP_CUT; p.jumping = false; }
@@ -236,28 +236,149 @@ function moveStep(p, dt, map, emit) {
     p.airJumps = AIR_JUMPS;
     if (!wasGround && preVy > 300) {
       p.squash = Math.min(0.35, preVy / 2500);
-      if (emit) emit('dust', { pid: p.id, x: p.x + PW / 2, y: p.y + PH, n: 5 });
+      if (emit) emit('dust', { pid: p.id, pr: 1, x: p.x + PW / 2, y: p.y + PH, n: 5 });
     }
     p.runPhase += dt * Math.abs(p.vx) * 0.05;
     if (Math.abs(p.vx) > 150) {
       p.dustT -= dt;
-      if (p.dustT <= 0) { p.dustT = 0.12; if (emit) emit('dust', { pid: p.id, x: p.x + PW / 2 - Math.sign(p.vx) * 8, y: p.y + PH, n: 1 }); }
+      if (p.dustT <= 0) { p.dustT = 0.12; if (emit) emit('dust', { pid: p.id, pr: 1, x: p.x + PW / 2 - Math.sign(p.vx) * 8, y: p.y + PH, n: 1 }); }
     }
   }
   return dir;
 }
 
-// Client-side prediction of one step for the local player (movement-relevant parts of updatePlayer).
-function predictStep(p, dt, map, emit) {
+// =====================================================================
+//  PLAYER STEP - the original updatePlayer, shared by the server simulation
+//  and the client's prediction of its own player. World-specific effects go
+//  through env: { map, players, emit, fire(p, ang), onFall(p) -> true if dead }.
+//  Effects marked pr:1 are cosmetic ones the owner already shows locally.
+// =====================================================================
+const pivot = p => ({ x: p.x + PW / 2, y: p.y + 18 });
+
+function startReload(p) { if (p.reload <= 0) p.reload = GUNS[p.gun].reload; }
+
+function ballisticAngle(dx, dy, v, grav) {
+  const x = Math.max(1, Math.abs(dx)), Y = -dy, v2 = v * v;
+  const disc = v2 * v2 - grav * (grav * x * x + 2 * Y * v2);
+  const th = disc < 0 ? Math.PI / 4 : Math.atan((v2 - Math.sqrt(disc)) / (grav * x));
+  return dx >= 0 ? -th : Math.PI + th;
+}
+
+function nearestEnemy(p, players) {
+  let best = null, bd = Infinity;
+  const cx = p.x + PW / 2, cy = p.y + PH / 2;
+  for (const o of players) {
+    if (o.id === p.id || !o.alive) continue;
+    const d = Math.hypot(o.x + PW / 2 - cx, o.y + PH / 2 - cy);
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+
+// Ammo / recoil part of firing (bullets themselves are spawned by the server only).
+function fireCore(p, ang) {
+  const g = GUNS[p.gun];
+  p.mag--; p.recoil = 1;
+  p.vx -= Math.cos(ang) * g.push;
+  if (!p.onGround) p.vy -= Math.sin(ang) * g.push * 0.6;
+  if (p.mag <= 0) startReload(p);
+}
+function fireFx(p, ang) {
+  const g = GUNS[p.gun], pv = pivot(p);
+  return { pid: p.id, pr: 1, x: pv.x + Math.cos(ang) * g.len, y: pv.y + Math.sin(ang) * g.len, ang: r3(ang), facing: p.facing, gun: p.gun, px: r1(pv.x), py: r1(pv.y) };
+}
+
+function manualReload(p, emit) {
+  const g = GUNS[p.gun];
+  if (!p.alive || p.frozen > 0 || p.reload > 0 || p.mag >= g.mag) return;
+  p.burstLeft = 0; p.spin = 0;
+  startReload(p);
+  if (emit) emit('text', { pid: p.id, pr: 1, x: p.x + PW / 2, y: p.y - 34, s: 'RELOAD', color: '#dddddd', size: 12, vy: -40, life: 0.6 });
+}
+
+function playerStep(p, dt, env) {
+  const emit = env.emit;
+  p.flash = Math.max(0, p.flash - dt);
+  p.invuln = Math.max(0, p.invuln - dt);
   p.squash *= Math.exp(-dt * 14);
+  p.recoil = Math.max(0, p.recoil - dt * 8);
+  p.hpLag = p.hpLag > p.hp ? Math.max(p.hp, p.hpLag - dt * 40) : p.hp;
   p.frozen = Math.max(0, p.frozen - dt);
+  if (p.utilT > 0) { p.utilT -= dt; if (p.utilT <= 0) { p.utilT = 0; p.utilCd = UTILS[p.util].cd; } }
+  else p.utilCd = Math.max(0, p.utilCd - dt);
   if (!p.alive) return;
   if (p.frozen > 0) { p.vx = 0; p.vy = 0; p.jumpBuf = 0; return; }
-  moveStep(p, dt, map, emit);
+
+  if (p.utilHeld) {
+    p.utilHoldT += dt;
+    if (!p.holdDone && p.utilHoldT >= RELOAD_HOLD) { p.holdDone = true; manualReload(p, emit); }
+  }
+  if (p.util === 'strength' && p.utilT > 0 && Math.random() < dt * 20 && emit)
+    emit('mote', { pid: p.id, pr: 1, x: p.x + rand(0, PW), y: p.y + rand(10, PH) });
+
+  const g = GUNS[p.gun];
+  const dir = moveStep(p, dt, env.map, emit);
+
+  if (p.y > H + 80 && env.onFall(p)) return;
+
+  const t = nearestEnemy(p, env.players);
+  p.target = t ? t.id : null;
+  const pv = pivot(p);
+  let want = null;
+  if (t) {
+    const dx = t.x + PW / 2 - pv.x, dy = t.y + PH / 2 - pv.y;
+    want = g.grav ? ballisticAngle(dx, dy, g.speed, g.grav) : Math.atan2(dy, dx);
+    p.aim = angLerp(p.aim, want, 1 - Math.exp(-dt * 25));
+    p.facing = dx >= 0 ? 1 : -1;
+  } else if (dir) { p.facing = dir; p.aim = dir > 0 ? 0 : Math.PI; }
+
+  p.cd = Math.max(0, p.cd - dt);
+  if (p.reload > 0) {
+    p.reload -= dt;
+    if (p.reload <= 0) { p.reload = 0; p.mag = g.mag; }
+  } else if (p.mag <= 0) startReload(p);
+
+  const held = !!p.input.down;
+  const canCharge = held && p.reload <= 0 && p.mag > 0 && !(g.charge && p.cd > 0);
+  if (g.windup) p.spin = canCharge ? Math.min(g.windup, p.spin + dt) : Math.max(0, p.spin - dt * 2);
+
+  if (p.burstLeft > 0) {
+    p.burstT -= dt;
+    if (p.burstT <= 0) {
+      if (p.mag > 0 && p.reload <= 0 && want !== null) { env.fire(p, want); p.burstLeft--; p.burstT = g.burstGap; }
+      else p.burstLeft = 0;
+    }
+  }
+
+  if (held) {
+    const spunUp = !g.windup || p.spin >= g.windup;
+    if (want !== null && p.reload <= 0 && p.cd <= 0 && p.mag > 0 && spunUp && p.burstLeft === 0) {
+      env.fire(p, want);
+      p.cd = g.interval;
+      if (g.charge) p.spin = 0;
+      if (g.burst) { p.burstLeft = g.burst - 1; p.burstT = g.burstGap; }
+    }
+  }
 }
 
 // Input bits sent by clients, one byte per 120 Hz step.
 const IN = { LEFT: 1, RIGHT: 2, SHOOT: 4, JUMP_HELD: 8, JUMP_PRESS: 16, UTIL_DOWN: 32, UTIL_UP: 64 };
+
+// One step's input applied exactly the way the original keydown/keyup handlers did.
+// onTap(p) fires the utility (server only).
+function applyInputBits(p, b, state, countdown, onTap) {
+  p.input.left = !!(b & IN.LEFT);
+  p.input.right = !!(b & IN.RIGHT);
+  p.input.down = !!(b & IN.SHOOT);
+  p.input.jumpHeld = !!(b & IN.JUMP_HELD);
+  const active = state !== 'MENU' && countdown <= 0 && p.alive && p.frozen <= 0;
+  if ((b & IN.JUMP_PRESS) && active) p.jumpBuf = JUMP_BUFFER;
+  if ((b & IN.UTIL_DOWN) && active) { p.utilHeld = true; p.utilHoldT = 0; p.holdDone = false; }
+  if ((b & IN.UTIL_UP) && state === 'PLAYING' && p.utilHeld) {
+    if (p.utilHoldT < TAP_MAX && countdown <= 0 && onTap) onTap(p);
+    p.utilHeld = false; p.utilHoldT = 0;
+  }
+}
 
 // =====================================================================
 //  COMPACT NETWORK ENCODING (arrays instead of keyed objects)
@@ -270,7 +391,8 @@ function encPlayer(p) {
     r2(p.hp), r2(p.hpLag), GUN_KEYS.indexOf(p.gun), p.mag, r3(p.reload), r3(p.spin), UTIL_KEYS.indexOf(p.util),
     r2(p.utilT), r2(p.utilCd), r3(p.utilHoldT), r3(p.aim), p.facing, p.target == null ? -1 : p.target,
     r3(p.flash), r2(p.invuln), r3(p.squash), r3(p.recoil), r3(p.frozen), r2(p.runPhase),
-    r3(p.coyote), r3(p.jumpBuf), p.airJumps, r3(p.dustT), p.seq || 0];
+    r3(p.coyote), r3(p.jumpBuf), p.airJumps, r3(p.dustT), p.seq || 0,
+    r3(p.cd), p.burstLeft, r3(p.burstT)];
 }
 function decPlayer(a) {
   return {
@@ -280,6 +402,7 @@ function decPlayer(a) {
     utilT: a[13], utilCd: a[14], utilHoldT: a[15], aim: a[16], facing: a[17], target: a[18] < 0 ? null : a[18],
     flash: a[19], invuln: a[20], squash: a[21], recoil: a[22], frozen: a[23], runPhase: a[24],
     coyote: a[25], jumpBuf: a[26], airJumps: a[27], dustT: a[28], seq: a[29],
+    cd: a[30], burstLeft: a[31], burstT: a[32],
   };
 }
 function encBullet(b) {
@@ -313,8 +436,6 @@ function createGame() {
     if (data.y !== undefined) data.y = r1(data.y);
     game.events.push(data);
   }
-  const emitFn = emit;
-
   function makePlayer(slot, sp) {
     const col = COLORS[slot.colorIdx] || COLORS[0];
     return {
@@ -332,17 +453,18 @@ function createGame() {
     };
   }
 
-  function startMatch(slots) {
+  // list = the (online) slots that take part in this round
+  function startMatch(list) {
     game.map = MAPS[game.mapIdx];
-    for (const s of Object.values(slots)) s.wins = 0;
+    for (const s of list) s.wins = 0;
     game.roundNum = 0;
-    startRound(slots);
+    startRound(list);
   }
 
-  function startRound(slots) {
+  function startRound(slotList) {
     game.map = MAPS[game.mapIdx];
     game.roundNum++;
-    const list = Object.values(slots).sort((a, b) => a.pid - b.pid);
+    const list = slotList.slice().sort((a, b) => a.pid - b.pid);
     const m = game.map;
     game.players = list.map((s, i) => {
       const sp = i < m.spawns.length ? m.spawns[i] : m.extraSpawns[(i - m.spawns.length) % m.extraSpawns.length];
@@ -358,24 +480,10 @@ function createGame() {
   }
 
   // ---- fx helpers (replayed as particles on clients) ----
-  function dust(p, x, y, n) { emit('dust', { pid: p ? p.id : 0, x, y, n }); }
   function sparks(x, y, col, n) { emit('sparks', { x, y, col, n }); }
   function puff(x, y, col) { emit('puff', { x, y, color: col }); }
   function text(x, y, s, color, size, vy, life) { emit('text', { x, y, s, color, size, vy, life }); }
   function ring(x, y, r0, r1_, color, life) { emit('ring', { x, y, r0, r1: r1_, color, life }); }
-
-  const pivot = p => ({ x: p.x + PW / 2, y: p.y + 18 });
-
-  function nearestEnemy(p) {
-    let best = null, bd = Infinity;
-    const cx = p.x + PW / 2, cy = p.y + PH / 2;
-    for (const o of game.players) {
-      if (o === p || !o.alive) continue;
-      const d = Math.hypot(o.x + PW / 2 - cx, o.y + PH / 2 - cy);
-      if (d < bd) { bd = d; best = o; }
-    }
-    return best;
-  }
 
   function respawn(p) {
     const sp = spawnPt(game.map.spawns[Math.floor(Math.random() * game.map.spawns.length)]);
@@ -386,83 +494,19 @@ function createGame() {
     puff(sp.x, sp.y - PH / 2, p.color);
   }
 
-  function startReload(p) { if (p.reload <= 0) p.reload = GUNS[p.gun].reload; }
-
-  function updatePlayer(p, dt) {
-    p.flash = Math.max(0, p.flash - dt);
-    p.invuln = Math.max(0, p.invuln - dt);
-    p.squash *= Math.exp(-dt * 14);
-    p.recoil = Math.max(0, p.recoil - dt * 8);
-    p.hpLag = p.hpLag > p.hp ? Math.max(p.hp, p.hpLag - dt * 40) : p.hp;
-    p.frozen = Math.max(0, p.frozen - dt);
-    if (p.utilT > 0) { p.utilT -= dt; if (p.utilT <= 0) { p.utilT = 0; p.utilCd = UTILS[p.util].cd; } }
-    else p.utilCd = Math.max(0, p.utilCd - dt);
-    if (!p.alive) return;
-    if (p.frozen > 0) { p.vx = 0; p.vy = 0; p.jumpBuf = 0; return; }
-
-    if (p.utilHeld) {
-      p.utilHoldT += dt;
-      if (!p.holdDone && p.utilHoldT >= RELOAD_HOLD) { p.holdDone = true; tryManualReload(p); }
-    }
-    if (p.util === 'strength' && p.utilT > 0 && Math.random() < dt * 20)
-      emit('mote', { x: p.x + rand(0, PW), y: p.y + rand(10, PH) });
-
-    const g = GUNS[p.gun];
-    const dir = moveStep(p, dt, game.map, emitFn);
-
-    if (p.y > H + 80) {
-      p.hp -= FALL_DAMAGE;
-      text(clamp(p.x + PW / 2, 30, W - 30), H - 30, '-' + FALL_DAMAGE, '#ff5050', 20, -60, 1);
-      if (p.hp <= 0) { p.hp = 0; p.y = H - PH; killPlayer(p); return; }
-      respawn(p);
-    }
-
-    const t = nearestEnemy(p);
-    p.target = t ? t.id : null;
-    const pv = pivot(p);
-    let want = null;
-    if (t) {
-      const dx = t.x + PW / 2 - pv.x, dy = t.y + PH / 2 - pv.y;
-      want = g.grav ? ballisticAngle(dx, dy, g.speed, g.grav) : Math.atan2(dy, dx);
-      p.aim = angLerp(p.aim, want, 1 - Math.exp(-dt * 25));
-      p.facing = dx >= 0 ? 1 : -1;
-    } else if (dir) { p.facing = dir; p.aim = dir > 0 ? 0 : Math.PI; }
-
-    p.cd = Math.max(0, p.cd - dt);
-    if (p.reload > 0) {
-      p.reload -= dt;
-      if (p.reload <= 0) { p.reload = 0; p.mag = g.mag; }
-    } else if (p.mag <= 0) startReload(p);
-
-    const held = !!p.input.down;
-    const canCharge = held && p.reload <= 0 && p.mag > 0 && !(g.charge && p.cd > 0);
-    if (g.windup) p.spin = canCharge ? Math.min(g.windup, p.spin + dt) : Math.max(0, p.spin - dt * 2);
-
-    if (p.burstLeft > 0) {
-      p.burstT -= dt;
-      if (p.burstT <= 0) {
-        if (p.mag > 0 && p.reload <= 0 && want !== null) { fire(p, want); p.burstLeft--; p.burstT = g.burstGap; }
-        else p.burstLeft = 0;
-      }
-    }
-
-    if (held) {
-      const spunUp = !g.windup || p.spin >= g.windup;
-      if (want !== null && p.reload <= 0 && p.cd <= 0 && p.mag > 0 && spunUp && p.burstLeft === 0) {
-        fire(p, want);
-        p.cd = g.interval;
-        if (g.charge) p.spin = 0;
-        if (g.burst) { p.burstLeft = g.burst - 1; p.burstT = g.burstGap; }
-      }
-    }
+  // Fell off the bottom: original fall damage + respawn. Returns true if that killed the player.
+  function onFall(p) {
+    p.hp -= FALL_DAMAGE;
+    text(clamp(p.x + PW / 2, 30, W - 30), H - 30, '-' + FALL_DAMAGE, '#ff5050', 20, -60, 1);
+    if (p.hp <= 0) { p.hp = 0; p.y = H - PH; killPlayer(p); return true; }
+    respawn(p);
+    return false;
   }
 
-  function tryManualReload(p) {
-    const g = GUNS[p.gun];
-    if (!p.alive || p.frozen > 0 || p.reload > 0 || p.mag >= g.mag) return;
-    p.burstLeft = 0; p.spin = 0;
-    startReload(p);
-    text(p.x + PW / 2, p.y - 34, 'RELOAD', '#dddddd', 12, -40, 0.6);
+  const env = { map: null, players: null, emit, fire, onFall };
+  function updatePlayer(p, dt) {
+    env.map = game.map; env.players = game.players;
+    playerStep(p, dt, env);
   }
 
   function useUtility(p) {
@@ -517,19 +561,9 @@ function createGame() {
         hit: g.pierce ? new Set() : null, mult: strMult(p), pts: g.beam ? [[mx, my]] : null,
       });
     }
-    p.mag--; p.recoil = 1;
-    p.vx -= Math.cos(ang) * g.push;
-    if (!p.onGround) p.vy -= Math.sin(ang) * g.push * 0.6;
-    if (!g.flame) emit('fire', { pid: p.id, x: mx, y: my, ang: r3(ang), facing: p.facing, gun: p.gun, px: r1(pv.x), py: r1(pv.y) });
+    if (!g.flame) emit('fire', fireFx(p, ang));
+    fireCore(p, ang);
     if (g.shake) game.shake = Math.max(game.shake, g.shake);
-    if (p.mag <= 0) startReload(p);
-  }
-
-  function ballisticAngle(dx, dy, v, grav) {
-    const x = Math.max(1, Math.abs(dx)), Y = -dy, v2 = v * v;
-    const disc = v2 * v2 - grav * (grav * x * x + 2 * Y * v2);
-    const th = disc < 0 ? Math.PI / 4 : Math.atan((v2 - Math.sqrt(disc)) / (grav * x));
-    return dx >= 0 ? -th : Math.PI + th;
   }
 
   function dmgAt(g, dist) { return g.dmg + (g.minDmg - g.dmg) * clamp(dist / g.range, 0, 1); }
@@ -688,35 +722,25 @@ function createGame() {
     game.crates = game.crates.filter(c => !c.dead);
   }
 
-  // Apply one step's input bits exactly the way the original keydown/keyup handlers did.
-  function applyInput(p, b) {
-    p.input.left = !!(b & IN.LEFT);
-    p.input.right = !!(b & IN.RIGHT);
-    p.input.down = !!(b & IN.SHOOT);
-    p.input.jumpHeld = !!(b & IN.JUMP_HELD);
-    const active = game.state !== 'MENU' && game.countdown <= 0 && p.alive && p.frozen <= 0;
-    if ((b & IN.JUMP_PRESS) && active) p.jumpBuf = JUMP_BUFFER;
-    if ((b & IN.UTIL_DOWN) && active) { p.utilHeld = true; p.utilHoldT = 0; p.holdDone = false; }
-    if ((b & IN.UTIL_UP) && game.state === 'PLAYING' && p.utilHeld) {
-      if (p.utilHoldT < TAP_MAX && game.countdown <= 0) useUtility(p);
-      p.utilHeld = false; p.utilHoldT = 0;
-    }
-  }
+  function applyInput(p, b) { applyInputBits(p, b, game.state, game.countdown, useUtility); }
 
-  function update(dt, slots) {
+  // take(p, draining) -> the input bytes to run for player p this tick. Each input is exactly one
+  // player step, so the server runs the same steps the client predicted (no guessing, no skipping).
+  function update(dt, slots, take) {
     game.tick++;
     game.time += dt;
     if (game.state === 'MENU') return;
     game.shake = Math.max(0, game.shake - dt * 30);
     game.bannerT = Math.max(0, game.bannerT - dt);
     if (game.countdown > 0) {
+      for (const p of game.players) for (const b of take(p, true)) applyInput(p, b);
       const before = Math.ceil(game.countdown);
       game.countdown -= dt;
       if (game.countdown <= 0) { game.countdown = 0; game.bannerT = 0.9; }
       else if (Math.ceil(game.countdown) !== before) game.shake = Math.max(game.shake, 3);
       return;
     }
-    for (const p of game.players) updatePlayer(p, dt);
+    for (const p of game.players) for (const b of take(p, false)) { applyInput(p, b); updatePlayer(p, dt); }
     updateShields(dt);
     updateBullets(dt);
     updateCrates(dt);
@@ -752,7 +776,7 @@ const api = {
   GUNS, GUN_KEYS, UTILS, UTIL_KEYS, THEMES, MAPS, COLORS, ACCESSORIES, ACC_NAMES, MAX_ROOM_PLAYERS, IN,
   COUNTDOWN, TAP_MAX, RELOAD_HOLD, LOW_AMMO, JUMP_BUFFER,
   clamp, rand, rng, angLerp, tileAt, spawnPt,
-  moveStep, predictStep,
+  moveStep, playerStep, applyInputBits, fireCore, fireFx, pivot,
   encPlayer, decPlayer, encBullet, decBullet, encCrate, decCrate, encShield, decShield,
   createGame,
 };

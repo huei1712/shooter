@@ -697,7 +697,7 @@ function drawHudPanel(p, info, isMe) {
   ctx.fillStyle = 'rgba(8,10,18,0.62)'; ctx.fillRect(x, y, 390, 98);
   ctx.fillStyle = info.color; ctx.fillRect(x, y, 4, 98);
   if (isMe) { ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, 388, 96); }
-  const label = info.name + (isMe ? ' (BẠN)' : '');
+  const label = info.name + (isMe ? ' (BẠN)' : info.off ? ' (mất mạng)' : '');
   txt(label, x + 12, y + 19, 16, info.color, 'left');
   ctx.font = 'bold 16px "Courier New", monospace';
   const lw = ctx.measureText(label).width;
@@ -758,7 +758,7 @@ function drawHUD(players, snap) {
   });
   ctx.globalAlpha = 1;
   txt(`ROUND ${snap.roundNum}  ·  ${MAPS[snap.mapIdx].name.toUpperCase()}`, 20, H - 12, 13, '#cfd6e6', 'left');
-  txt('ESC: MAP SELECT', W - 20, H - 12, 13, '#cfd6e6', 'right');
+  if (isHost()) txt('ESC: MAP SELECT', W - 20, H - 12, 13, '#cfd6e6', 'right');
   txt(`PHÒNG ${myRoomCode || ''}  ·  ${ping}ms`, W / 2, H - 12, 12, ping > 150 ? '#ff9a6a' : '#8890a4');
   const iy = 8 + rows * (98 * s + 6) - 2;
   for (const p of players) {
@@ -848,7 +848,7 @@ function renderLobby() {
   txt(myRoomCode || '----', rb.x + rb.w / 2, rb.y + 50, 32, '#ffd84a');
   txt('bấm để copy link mời', rb.x + rb.w / 2, rb.y + 65, 10, '#8890a4');
   addBtn(rb.x, rb.y, rb.w, rb.h, copyInvite);
-  txt(`ping ${ping}ms`, W - 20, 24, 12, ping > 150 ? '#ff9a6a' : '#8890a4', 'right');
+  txt(ping ? `ping ${ping}ms` : 'ping ...', W - 20, 24, 12, ping > 150 ? '#ff9a6a' : '#8890a4', 'right');
 
   ctx.font = 'bold 64px "Courier New", monospace'; ctx.textAlign = 'center';
   const ty = 70;
@@ -865,14 +865,15 @@ function renderLobby() {
     const x = x0 + i * (cw + gap), y = cy + (sel ? -6 + Math.sin(time * 4) * 2 : 0);
     ctx.drawImage(mm.bg, x, y, cw, ch);
     ctx.drawImage(mm.layer, x, y, cw, ch);
-    const hov = inRect({ x, y, w: cw, h: ch }, mouse.x, mouse.y);
+    const hov = isHost() && inRect({ x, y, w: cw, h: ch }, mouse.x, mouse.y);
     if (!sel) { ctx.fillStyle = hov ? 'rgba(0,0,0,0.25)' : 'rgba(0,0,0,0.45)'; ctx.fillRect(x, y, cw, ch); }
     ctx.strokeStyle = sel ? '#ffffff' : 'rgba(255,255,255,0.25)'; ctx.lineWidth = sel ? 4 : 2;
     ctx.strokeRect(x, y, cw, ch);
     txt(mm.name.toUpperCase(), x + cw / 2, cy + ch + 22, 18, sel ? '#ffffff' : '#8890a4');
     txt(mm.desc, x + cw / 2, cy + ch + 38, 11, sel ? '#cfd6e6' : '#6a7186');
-    addBtn(x, y, cw, ch, () => socket.emit('setMap', i));
+    if (isHost()) addBtn(x, y, cw, ch, () => socket.emit('setMap', i));
   });
+  if (!isHost()) txt('Chủ phòng chọn map', W / 2, cy + ch + 54, 11, '#6a7186');
 
   // your character
   const me = lobby.slots.find(s => s.pid === myPid);
@@ -915,10 +916,16 @@ function renderLobby() {
     const x = qx + 16 + (i % 2) * 344, y = qy + 40 + Math.floor(i / 2) * 55;
     if (isMe) { ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(x - 6, y, 336, 50); }
     drawSprite(info, x + 16, y + 46, 1, i + 1);
+    ctx.globalAlpha = s.off ? 0.45 : 1;
     txt(info.name + (isMe ? ' (BẠN)' : ''), x + 42, y + 22, 15, info.color, 'left');
+    ctx.font = 'bold 15px "Courier New", monospace';
+    const nw = ctx.measureText(info.name + (isMe ? ' (BẠN)' : '')).width;
+    if (s.pid === lobby.host) txt('CHỦ PHÒNG', x + 50 + nw, y + 21, 10, '#ffd84a', 'left');
+    if (s.off) txt('mất kết nối', x + 50 + nw, y + 21, 10, '#ff8a8a', 'left');
     drawUtilIcon(s.util, x + 42, y + 29);
     txt(UTILS[s.util].name, x + 62, y + 42, 11, UTILS[s.util].color, 'left');
     if (s.wins) txt('★'.repeat(Math.min(s.wins, 8)), x + 150, y + 42, 12, '#ffd84a', 'left');
+    ctx.globalAlpha = 1;
   });
   if (lobby.slots.length < 2) txt('Gửi mã phòng cho bạn bè để cùng chơi!', qx + qw / 2, qy + qh - 16, 13, '#ffd84a');
 
@@ -926,15 +933,23 @@ function renderLobby() {
   txt(UTIL_KEYS.map(k => `${UTILS[k].name}: ${UTILS[k].desc} (${UTILS[k].dur}s, ${UTILS[k].cd}s cd)`).join('   |   '), W / 2, 612, 11, '#cfd6e6');
   txt(`${Object.keys(GUNS).length - 1} guns drop from crates  -  infinite reloads, auto-reload only when empty`, W / 2, 632, 12, '#ffd27a');
 
-  const sb = { x: W / 2 - 170, y: 644, w: 340, h: 42 };
-  const hov = inRect(sb, mouse.x, mouse.y);
-  ctx.fillStyle = hov ? '#ffffff' : `rgba(255,255,255,${0.75 + 0.2 * Math.sin(time * 4)})`;
-  ctx.fillRect(sb.x, sb.y, sb.w, sb.h);
-  ctx.font = 'bold 20px "Courier New", monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#0a0b12';
-  ctx.fillText('ENTER / SPACE: START', W / 2, sb.y + 28);
-  addBtn(sb.x, sb.y, sb.w, sb.h, () => socket.emit('startMatch'));
+  const sb = { x: W / 2 - 190, y: 644, w: 380, h: 42 };
+  const ready = onlineCount() >= 2;
+  if (isHost() && ready) {
+    const hov = inRect(sb, mouse.x, mouse.y);
+    ctx.fillStyle = hov ? '#ffffff' : `rgba(255,255,255,${0.75 + 0.2 * Math.sin(time * 4)})`;
+    ctx.fillRect(sb.x, sb.y, sb.w, sb.h);
+    ctx.font = 'bold 20px "Courier New", monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#0a0b12';
+    ctx.fillText('ENTER / SPACE: START', W / 2, sb.y + 28);
+    addBtn(sb.x, sb.y, sb.w, sb.h, () => socket.emit('startMatch'));
+  } else {
+    ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(sb.x, sb.y, sb.w, sb.h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1; ctx.strokeRect(sb.x + 0.5, sb.y + 0.5, sb.w - 1, sb.h - 1);
+    const hostName = infoFor(lobby.host).name;
+    txt(!ready ? 'CẦN ÍT NHẤT 2 NGƯỜI ĐỂ BẮT ĐẦU' : `ĐỢI ${hostName.toUpperCase()} (CHỦ PHÒNG) BẮT ĐẦU...`, W / 2, sb.y + 27, 15, '#9aa0ac');
+  }
 
-  if (toastT > 0) txt(toast, rb.x + rb.w / 2 + 6, rb.y + rb.h + 18, 12, '#7dff9a', 'left');
+  if (toastT > 0) txt(toast, rb.x + 6, rb.y + rb.h + 18, 12, '#7dff9a', 'left');
   canvas.style.cursor = uiButtons.some(b => inRect(b, mouse.x, mouse.y)) ? 'pointer' : 'default';
 }
 
@@ -974,6 +989,8 @@ let snaps = [], newest = null, evQueue = [], clockOffset = null;
 function infoFor(pid) {
   return infoCache.get(pid) || { name: '?', color: '#cccccc', dark: '#666666', acc: 'none', wins: 0 };
 }
+const isHost = () => myPid != null && lobby.host === myPid;
+const onlineCount = () => lobby.slots.filter(s => !s.off).length;
 
 // prediction
 let pred = null, pending = [], seq = 0, corrX = 0, corrY = 0, stepAcc = 0;
@@ -1009,10 +1026,14 @@ nameInput.value = prefs.name || '';
 const urlRoom = new URLSearchParams(location.search).get('room');
 if (urlRoom) { setTab('join'); codeInput.value = urlRoom.toUpperCase().slice(0, 4); }
 
+let token = '';
+try { token = sessionStorage.getItem('pb_token') || ''; } catch (e) { /* ignore */ }
+const reloadedInRoom = !!(token && urlRoom); // this tab was already in that room: rejoin silently
+if (!token) { token = Math.random().toString(36).slice(2) + Date.now().toString(36); try { sessionStorage.setItem('pb_token', token); } catch (e) { /* ignore */ } }
 function joinPayload(extra) {
   prefs.name = nameInput.value.trim() || prefs.name || '';
   savePrefs();
-  return Object.assign({ name: prefs.name, colorIdx: prefs.colorIdx, acc: prefs.acc, util: prefs.util }, extra);
+  return Object.assign({ name: prefs.name, colorIdx: prefs.colorIdx, acc: prefs.acc, util: prefs.util, token }, extra);
 }
 function doCreate() { joinErr.textContent = ''; socket.emit('createRoom', joinPayload()); }
 function doJoin() {
@@ -1031,10 +1052,13 @@ function status(msg) { connStatus.textContent = msg; connStatus.style.display = 
 
 socket.on('connect', () => {
   status('');
-  if (myRoomCode) socket.emit('joinRoom', joinPayload({ code: myRoomCode })); // auto-rejoin after a drop
+  measurePing();
+  if (!myRoomCode && reloadedInRoom) myRoomCode = urlRoom.toUpperCase();
+  if (myRoomCode) socket.emit('joinRoom', joinPayload({ code: myRoomCode })); // auto-rejoin after a drop / reload
 });
 socket.on('disconnect', () => { joined = false; resetWorld(); status('Mất kết nối - đang kết nối lại...'); });
 socket.on('connect_error', () => status('Không kết nối được server - đang thử lại...'));
+socket.on('notice', msg => { toast = msg; toastT = 2.5; });
 socket.on('joinError', msg => {
   joinErr.textContent = msg; myRoomCode = null; joined = false;
   joinOverlay.style.display = 'flex';
@@ -1051,7 +1075,7 @@ socket.on('lobby', d => {
   infoCache.clear();
   for (const s of d.slots) {
     const c = COLORS[s.colorIdx] || COLORS[0];
-    infoCache.set(s.pid, { name: s.name, color: c.color, dark: c.dark, acc: s.acc, wins: s.wins });
+    infoCache.set(s.pid, { name: s.name, color: c.color, dark: c.dark, acc: s.acc, wins: s.wins, off: s.off });
     if (s.pid === myPid) { prefs.colorIdx = s.colorIdx; prefs.acc = s.acc; prefs.util = s.util; savePrefs(); }
   }
   if (d.state === 'MENU' && curState !== 'MENU') resetWorld();
@@ -1076,39 +1100,40 @@ socket.on('s', d => {
 
   const me = s.players.find(p => p.id === myPid);
   for (const ev of d.e) {
-    if (me && ev.pid === myPid) {
-      if (ev.t === 'dust' || ev.t === 'jring') continue;                  // already shown by prediction
-      if (ev.t === 'fire' && pred) { applyEvent(ev, pred.x + corrX - me.x, pred.y + corrY - me.y); continue; }
-    }
+    if (me && ev.pr && ev.pid === myPid) continue; // dust / jumps / muzzle flash already shown by prediction
     evQueue.push(ev);
   }
   reconcile(s, me);
 });
 
-setInterval(() => {
+function measurePing() {
   if (!socket.connected) return;
   const t0 = performance.now();
   socket.emit('pg', () => { ping = Math.round(performance.now() - t0); });
-}, 2000);
+}
+setInterval(measurePing, 2000);
 
 // ---- prediction / reconciliation for the local player ----
-function predictApply(p, b, snap, emit) {
-  p.input.left = !!(b & IN.LEFT);
-  p.input.right = !!(b & IN.RIGHT);
-  p.input.down = !!(b & IN.SHOOT);
-  p.input.jumpHeld = !!(b & IN.JUMP_HELD);
-  if (snap.countdown > 0) return;
-  if ((b & IN.JUMP_PRESS) && p.alive && p.frozen <= 0) p.jumpBuf = JUMP_BUFFER;
-  PBW.predictStep(p, STEP, MAPS[snap.mapIdx], emit);
-}
+// The exact same playerStep the server runs (movement, aim, firing recoil, reload);
+// only the bullets themselves come from the server.
 function localEmit(type, data) { data.t = type; applyEvent(data); }
+const envLive = { map: null, players: null, emit: localEmit, onFall: () => false,
+  fire: (p, ang) => { if (!GUNS[p.gun].flame) localEmit('fire', PBW.fireFx(p, ang)); PBW.fireCore(p, ang); } };
+const envReplay = { map: null, players: null, emit: null, onFall: () => false, fire: PBW.fireCore };
+function predictApply(p, b, snap, live) {
+  PBW.applyInputBits(p, b, snap.state, snap.countdown, null);
+  if (snap.countdown > 0) return;
+  const env = live ? envLive : envReplay;
+  env.map = MAPS[snap.mapIdx]; env.players = snap.players;
+  PBW.playerStep(p, STEP, env);
+}
 
 function reconcile(s, me) {
   if (!me) { pred = null; pending = []; return; }
   while (pending.length && pending[0].s <= me.seq) pending.shift();
   const hadPred = !!pred, oldX = hadPred ? pred.x + corrX : 0, oldY = hadPred ? pred.y + corrY : 0;
   pred = Object.assign({}, me, { input: { left: false, right: false, down: false, jumpHeld: false } });
-  for (const i of pending) predictApply(pred, i.b, s, null);
+  for (const i of pending) predictApply(pred, i.b, s, false);
   if (hadPred) {
     corrX = oldX - pred.x; corrY = oldY - pred.y;
     if (corrX * corrX + corrY * corrY > 96 * 96) corrX = corrY = 0; // respawn / big knockback: snap
@@ -1136,15 +1161,7 @@ function sampleWorld(rt, now) {
   const pB = new Map(b.players.map(p => [p.id, p]));
   const players = [];
   for (const pa of a.players) if (pa.id !== myPid) players.push(lerpPlayer(pa, pB.get(pa.id), t));
-  const meS = newest.players.find(p => p.id === myPid);
-  if (meS && pred) {
-    const o = Object.assign({}, meS, {
-      x: pred.x + corrX, y: pred.y + corrY, vx: pred.vx, vy: pred.vy,
-      onGround: pred.onGround, squash: pred.squash, runPhase: pred.runPhase,
-    });
-    if (o.target == null) { const d = (pred.input.right ? 1 : 0) - (pred.input.left ? 1 : 0); if (d) o.facing = d; }
-    players.push(o);
-  }
+  if (pred) players.push(Object.assign({}, pred, { x: pred.x + corrX, y: pred.y + corrY }));
   players.sort((p, q) => p.id - q.id);
 
   const bB = new Map(b.bullets.map(x => [x.id, x]));
@@ -1168,6 +1185,14 @@ function sampleWorld(rt, now) {
 
   if (ai > 3) snaps.splice(0, ai - 3);
   return { players, bullets, shields, crates: a.crates, shake: a.shake + (b.shake - a.shake) * t };
+}
+
+function drawGameNotices(snap) {
+  if (!snap.players.some(p => p.id === myPid)) {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(W / 2 - 260, 120, 520, 34);
+    txt('ĐANG XEM - BẠN SẼ VÀO TỪ VÒNG SAU', W / 2, 143, 16, '#ffd84a');
+  }
+  if (toastT > 0) txt(toast, W / 2, 180, 16, '#ffd84a');
 }
 
 function renderGame(now) {
@@ -1216,8 +1241,9 @@ function renderGame(now) {
     txt(wi ? `${wi.name} WINS!` : 'DRAW!', W / 2, H / 2 - 20, 68, wi ? wi.color : '#ffffff');
     const ps = w.players, sp = Math.min(160, (W - 80) / Math.max(1, ps.length));
     ps.forEach((p, i) => { const inf = infoFor(p.id); txt(`${inf.name}: ${inf.wins || 0}`, W / 2 + (i - (ps.length - 1) / 2) * sp, H / 2 + 30, 22, inf.color); });
-    txt('ENTER / SPACE: NEXT ROUND      ESC: MAP SELECT', W / 2, H / 2 + 80, 16, '#dddddd');
+    txt(isHost() ? 'ENTER / SPACE: NEXT ROUND      ESC: MAP SELECT' : `Đợi ${infoFor(lobby.host).name} (chủ phòng) bắt đầu vòng tiếp...`, W / 2, H / 2 + 80, 16, '#dddddd');
   }
+  drawGameNotices(snap);
 }
 
 // =====================================================================
@@ -1241,8 +1267,8 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (curState === 'MENU') {
     if (K_UTIL.has(e.code)) socket.emit('setUtil', 1);
-    else if (K_LEFT.has(e.code)) socket.emit('selectMap', -1);
-    else if (K_RIGHT.has(e.code)) socket.emit('selectMap', 1);
+    else if (K_LEFT.has(e.code)) { if (isHost()) socket.emit('selectMap', -1); }
+    else if (K_RIGHT.has(e.code)) { if (isHost()) socket.emit('selectMap', 1); }
     else if (e.code === 'KeyQ') socket.emit('setColor', -1);
     else if (e.code === 'KeyE') socket.emit('setColor', 1);
     else if (e.code === 'KeyZ') socket.emit('setAcc', -1);
@@ -1302,7 +1328,7 @@ function frame(now) {
       if (!bits.length) first = seq;
       bits.push(b);
       pending.push({ s: seq, b });
-      predictApply(pred, b, newest, localEmit);
+      predictApply(pred, b, newest, true);
     }
     if (bits.length) socket.emit('in', [first, ...bits]);
     if (pending.length > 240) pending.splice(0, pending.length - 240);

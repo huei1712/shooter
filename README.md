@@ -13,6 +13,16 @@ npm start
 Mở `http://localhost:3000`, bấm **Tạo phòng**, gửi mã 4 ký tự (hoặc link
 `?room=MÃ`) cho bạn bè.
 
+## Luật phòng
+
+- Người tạo phòng là **chủ phòng**: chỉ chủ phòng được chọn map, bắt đầu trận,
+  sang vòng tiếp (`Enter`) và về phòng chờ (`Esc`).
+- Cần **ít nhất 2 người** mới bắt đầu được.
+- Chủ phòng thoát → quyền chủ phòng tự chuyển cho người vào sớm nhất.
+- Rớt mạng / lỡ reload trang: vào lại trong 15 giây là lấy lại đúng nhân vật
+  (kể cả giữa trận).
+- Ai vào giữa trận sẽ xem, và được vào từ vòng sau.
+
 ## Điều khiển
 
 - Di chuyển `A`/`D` · Nhảy `W` (nhảy đôi) · Giữ `S` để bắn (tự ngắm)
@@ -25,9 +35,12 @@ Mở `http://localhost:3000`, bấm **Tạo phòng**, gửi mã 4 ký tự (ho�
 
 ## Chống lag
 
-- **Dự đoán phía client**: nhân vật của bạn được tính ngay trên máy bạn (cùng
-  code vật lý với server), nên bấm phím là chạy, không phải chờ server. Server
-  báo lại input nào đã xử lý; client tính lại từ đó và làm mượt sai số.
+- **Dự đoán phía client**: nhân vật của bạn (chạy, nhảy, ngắm, giật súng, nạp
+  đạn) được tính ngay trên máy bạn bằng đúng code của server, nên bấm phím là
+  chạy, không phải chờ server.
+- **Server chạy đúng từng phím một bước**: mỗi input là đúng một bước mô phỏng,
+  server không tự đoán hay bỏ bước khi mạng chập chờn, nên vị trí trên server
+  luôn khớp với máy bạn (không bị kéo giật lại).
 - **Nội suy**: người chơi khác được vẽ trễ ~100 ms giữa 2 snapshot nên chuyển
   động mượt dù mạng chập chờn.
 - **Gói tin gọn**: input 1 byte / bước, snapshot dạng mảng ~30 lần/giây
