@@ -724,24 +724,57 @@ function renderMenu(snap, time, myId) {
 //  NETWORKING
 // =====================================================================
 const socket = io();
-let joined = false, myId = null;
+let joined = false, myId = null, myRoomCode = null;
 let latest = { state: 'MENU', mapIdx: 0, slots: [], players: [], bullets: [], crates: [], shields: [], countdown: 0, bannerT: 0, shake: 0, roundNum: 0, winner: null };
 let snapAt = performance.now();
 
 const joinOverlay = document.getElementById('joinOverlay');
 const nameInput = document.getElementById('nameInput');
+const codeInput = document.getElementById('codeInput');
+const createBtn = document.getElementById('createBtn');
 const joinBtn = document.getElementById('joinBtn');
 const joinErr = document.getElementById('joinErr');
 const connStatus = document.getElementById('connStatus');
+const roomBadge = document.getElementById('roomBadge');
+const tabCreate = document.getElementById('tabCreate');
+const tabJoin = document.getElementById('tabJoin');
+const paneCreate = document.getElementById('paneCreate');
+const paneJoin = document.getElementById('paneJoin');
 
-function doJoin() {
-  const name = nameInput.value.trim();
+let activeTab = 'create';
+function setTab(t) {
+  activeTab = t;
+  tabCreate.classList.toggle('active', t === 'create');
+  tabJoin.classList.toggle('active', t === 'join');
+  paneCreate.classList.toggle('active', t === 'create');
+  paneJoin.classList.toggle('active', t === 'join');
   joinErr.textContent = '';
-  socket.emit('join', { name });
 }
+tabCreate.onclick = () => setTab('create');
+tabJoin.onclick = () => setTab('join');
+
+function doCreate() {
+  joinErr.textContent = '';
+  socket.emit('createRoom', { name: nameInput.value.trim() });
+}
+function doJoin() {
+  const code = codeInput.value.trim();
+  joinErr.textContent = '';
+  if (!code) { joinErr.textContent = 'Nhập mã phòng.'; return; }
+  socket.emit('joinRoom', { name: nameInput.value.trim(), code });
+}
+createBtn.onclick = doCreate;
 joinBtn.onclick = doJoin;
-nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doJoin(); } });
+nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (activeTab === 'create') doCreate(); else doJoin(); } });
+codeInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doJoin(); } });
 nameInput.focus();
+
+roomBadge.onclick = () => {
+  if (!myRoomCode) return;
+  navigator.clipboard && navigator.clipboard.writeText(myRoomCode).catch(() => {});
+  roomBadge.textContent = 'Đã copy: ' + myRoomCode;
+  setTimeout(() => { roomBadge.textContent = 'Phòng: ' + myRoomCode + ' (bấm để copy)'; }, 1200);
+};
 
 socket.on('connect', () => { connStatus.textContent = 'online'; });
 socket.on('disconnect', () => {
@@ -751,8 +784,10 @@ socket.on('disconnect', () => {
 socket.on('connect_error', () => { connStatus.textContent = 'lỗi kết nối'; });
 socket.on('joinError', msg => { joinErr.textContent = msg; });
 socket.on('joined', data => {
-  myId = data.id; joined = true;
+  myId = data.id; myRoomCode = data.roomCode; joined = true;
   joinOverlay.style.display = 'none';
+  roomBadge.style.display = 'block';
+  roomBadge.textContent = 'Phòng: ' + myRoomCode + ' (bấm để copy)';
 });
 socket.on('lobby', d => { latest.slots = d.slots; latest.mapIdx = d.mapIdx; latest.state = d.state; });
 socket.on('state', d => {
