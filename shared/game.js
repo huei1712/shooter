@@ -1,0 +1,662 @@
+// =====================================================================
+//  PIXEL BRAWL - shared game logic (runs on server AND client)
+//  No DOM / canvas here - pure data + physics so the server can be
+//  the single source of truth and the client can stay in sync.
+// =====================================================================
+(function (root) {
+'use strict';
+
+const W = 1280, H = 704, TILE = 32, COLS = 40, ROWS = 22, DEG = Math.PI / 180;
+
+// Physics
+const GRAVITY = 1900, MAX_FALL = 1100, RUN_SPEED = 260;
+const GROUND_ACCEL = 2600, AIR_ACCEL = 1500, GROUND_FRICTION = 2200, AIR_FRICTION = 350;
+const JUMP_V = 720, AIR_JUMP_V = 640, JUMP_CUT = 0.45, COYOTE = 0.08, JUMP_BUFFER = 0.1, AIR_JUMPS = 1;
+
+// Players
+const PW = 22, PH = 40, MAX_HP = 100;
+const FALL_DAMAGE = 25, RESPAWN_FREEZE = 3, RESPAWN_INVULN = 5;
+const RELOAD_HOLD = 2;
+const TAP_MAX = 0.35;
+const METER = TILE;
+
+const UTILS = {
+  shield:   { name: 'Shield',   dur: 5,  shrink: 2, cd: 30, radius: 90, color: '#7fd8ff', desc: 'dome only you can enter, bounces shots' },
+  deflect:  { name: 'Deflect',  dur: 5,  cd: 40, color: '#ffe680', desc: 'reflects bullets, not explosives' },
+  strength: { name: 'Strength', dur: 20, cd: 60, mult: 1.5, color: '#ff5a5a', desc: '+50% damage' },
+};
+const UTIL_KEYS = Object.keys(UTILS);
+const LOW_AMMO = 0.3;
+const COUNTDOWN = 3;
+
+const CRATE_INTERVAL = 6, FIRST_CRATE = 3, MAX_CRATES = 2;
+
+const GUNS = {
+  pistol:   { name: 'Pistol',        interval: 0.25, dmg: 5,   minDmg: 1,   range: 700,  speed: 900,  mag: 12,  reload: 1.0, spread: 1,   pellets: 1, kb: 110, push: 0,   len: 17, tail: 14, shake: 0, color: '#ffe27a', weight: 0,  ammo: 'bullet' },
+  revolver: { name: 'Revolver',      interval: 0.55, dmg: 14,  minDmg: 6,   range: 900,  speed: 1300, mag: 6,   reload: 1.8, spread: 0.5, pellets: 1, kb: 200, push: 40,  len: 21, tail: 22, shake: 2, color: '#fff0a0', weight: 14, ammo: 'bullet' },
+  smg:      { name: 'SMG',           interval: 0.08, dmg: 2.2, minDmg: 0.6, range: 500,  speed: 1000, mag: 30,  reload: 1.6, spread: 5,   pellets: 1, kb: 40,  push: 10,  len: 24, tail: 12, shake: 0, color: '#9ff3ff', weight: 14, ammo: 'bullet' },
+  rifle:    { name: 'Assault Rifle', interval: 0.13, dmg: 3.2, minDmg: 1.4, range: 800,  speed: 1300, mag: 24,  reload: 1.8, spread: 3,   pellets: 1, kb: 60,  push: 15,  len: 27, tail: 18, shake: 0, color: '#b8ff7a', weight: 13, ammo: 'bullet' },
+  burst:    { name: 'Burst Rifle',   interval: 0.55, dmg: 4.5, minDmg: 2,   range: 900,  speed: 1500, mag: 18,  reload: 1.8, spread: 1.5, pellets: 1, kb: 70,  push: 15,  len: 24, tail: 20, shake: 0, color: '#7affd8', weight: 11, ammo: 'bullet', burst: 3, burstGap: 0.07 },
+  shotgun:  { name: 'Shotgun',       interval: 0.85, dmg: 4.5, minDmg: 1,   range: 340,  speed: 850,  mag: 5,   reload: 2.0, spread: 12,  pellets: 6, kb: 70,  push: 160, len: 26, tail: 8,  shake: 3, color: '#ffb35a', weight: 12, ammo: 'shell' },
+  minigun:  { name: 'Minigun',       interval: 0.05, dmg: 1.4, minDmg: 0.4, range: 550,  speed: 1100, mag: 100, reload: 3.0, spread: 7,   pellets: 1, kb: 30,  push: 6,   len: 31, tail: 12, shake: 0, color: '#ffd84a', weight: 8,  ammo: 'bullet', windup: 0.6, moveMul: 0.5 },
+  flamer:   { name: 'Flamethrower',  interval: 0.04, dmg: 1.0, minDmg: 0.4, range: 170,  speed: 420,  mag: 75,  reload: 2.2, spread: 8,   pellets: 1, kb: 12,  push: 0,   len: 23, tail: 0,  shake: 0, color: '#ff9a2a', weight: 9,  ammo: 'fuel', pierce: true, flame: true },
+  sniper:   { name: 'Sniper',        interval: 1.3,  dmg: 30,  minDmg: 22,  range: 1500, speed: 2400, mag: 4,   reload: 2.4, spread: 0,   pellets: 1, kb: 300, push: 120, len: 37, tail: 60, shake: 4, color: '#ff7af0', weight: 7,  ammo: 'bullet' },
+  railgun:  { name: 'Railgun',       interval: 1.2,  dmg: 17,  minDmg: 13,  range: 40 * TILE, speed: 4000, mag: 3,   reload: 2.8, spread: 0,   pellets: 1, kb: 250, push: 150, len: 34, tail: 90, shake: 5, color: '#6cf6ff', weight: 5,  ammo: 'cell', pierce: true, beam: true, windup: 0.45, charge: true, ricochet: true },
+  grenade:  { name: 'Grenade L.',    interval: 1.0,  dmg: 26,  minDmg: 20,  range: 1200, speed: 800,  mag: 4,   reload: 2.2, spread: 0,   pellets: 1, kb: 400, push: 60,  len: 26, tail: 0,  shake: 3, color: '#a6e05a', weight: 7,  ammo: 'grenade', splash: 70, selfDmg: 0.5, grav: 1100, bounce: 0.5, fuse: 1.1 },
+  rocket:   { name: 'Rocket',        interval: 1.5,  dmg: 30,  minDmg: 15,  range: 900,  speed: 520,  mag: 3,   reload: 2.5, spread: 0,   pellets: 1, kb: 480, push: 220, len: 32, tail: 0,  shake: 5, color: '#ff6a3d', weight: 6,  ammo: 'rocket', splash: 80, selfDmg: 0.5 },
+};
+
+// Color/name palette assigned to players as they join (cycles if > length).
+const PALETTE = [
+  { name: 'P1', color: '#ff4d5e', dark: '#a3263a' },
+  { name: 'P2', color: '#4d9bff', dark: '#2650a3' },
+  { name: 'P3', color: '#4dff88', dark: '#1f9a4c' },
+  { name: 'P4', color: '#ffd84a', dark: '#a3851f' },
+  { name: 'P5', color: '#c87dff', dark: '#6a2fa3' },
+  { name: 'P6', color: '#ff9a4a', dark: '#a35a1f' },
+  { name: 'P7', color: '#4ad8d8', dark: '#1f8585' },
+  { name: 'P8', color: '#ff6ac8', dark: '#a32f7a' },
+];
+
+// Theme metadata only (no baked canvases - client bakes its own textures from this).
+const THEMES = {
+  grass: { skyTop: '#4fa3f7', skyBot: '#cdeeff', far: [120, 160, 200], near: [80, 140, 95], style: 'dirt', fill: [124, 84, 52], top: [92, 178, 64], plat: [156, 108, 62], clouds: 6, stars: 0, sun: '#fff6b0', sunY: 0.18, deco: 'hills', dust: '#d8c8a8' },
+  brick: { skyTop: '#231942', skyBot: '#f0866a', far: [86, 56, 110], near: [48, 32, 66], style: 'brick', fill: [150, 72, 56], mortar: [70, 44, 40], top: [190, 170, 150], plat: [130, 130, 140], clouds: 0, stars: 60, sun: '#ffc27a', sunY: 0.62, deco: 'city', dust: '#c9b8a8' },
+  sky:   { skyTop: '#2f7ef7', skyBot: '#e3f5ff', far: [190, 215, 245], near: [235, 245, 255], style: 'rock', fill: [132, 112, 96], top: [110, 200, 80], plat: [170, 120, 70], clouds: 10, stars: 0, sun: '#ffffff', sunY: 0.15, deco: 'cloudsea', dust: '#f0f0f0' },
+  metal: { skyTop: '#05070d', skyBot: '#1d2538', far: [30, 38, 56], near: [20, 26, 40], style: 'metal', fill: [92, 102, 120], top: [230, 190, 40], plat: [120, 128, 140], clouds: 0, stars: 90, sun: null, moon: true, deco: 'factory', dust: '#8a93a6' },
+};
+
+const MAPS = [
+  {
+    name: 'Classic', desc: 'Tiered platforms, solid floor', theme: 'grass', open: false,
+    rects: [
+      ['s', 0, 20, 40, 2], ['s', 0, 0, 1, 20], ['s', 39, 0, 1, 20], ['s', 17, 18, 6, 2],
+      ['p', 4, 16, 8], ['p', 28, 16, 8], ['p', 14, 14, 12], ['p', 2, 12, 7], ['p', 31, 12, 7],
+      ['p', 10, 9, 6], ['p', 24, 9, 6], ['p', 17, 6, 6],
+    ],
+    spawns: [[6, 16], [33, 16], [20, 14], [6, 9], [33, 9], [20, 18], [12, 9], [27, 9]],
+    crates: [[20, 6], [5, 12], [34, 12], [20, 18], [12, 9], [27, 9]],
+  },
+  {
+    name: 'Towers', desc: 'Pillars & cover, close quarters', theme: 'brick', open: false,
+    rects: [
+      ['s', 0, 20, 40, 2], ['s', 0, 0, 1, 20], ['s', 39, 0, 1, 20],
+      ['s', 8, 11, 3, 9], ['s', 19, 8, 2, 12], ['s', 29, 11, 3, 9],
+      ['p', 2, 15, 5], ['p', 12, 15, 6], ['p', 22, 15, 6], ['p', 33, 15, 5],
+      ['p', 2, 10, 5], ['p', 33, 10, 5], ['p', 13, 11, 4], ['p', 23, 11, 4],
+      ['p', 12, 6, 6], ['p', 22, 6, 6],
+    ],
+    spawns: [[4, 15], [35, 15], [20, 8], [4, 10], [35, 10], [13, 6], [23, 6], [14, 20]],
+    crates: [[15, 6], [24, 6], [4, 10], [35, 10], [14, 20], [25, 20]],
+  },
+  {
+    name: 'Sky Islands', desc: 'Open sky - falling costs 25 HP', theme: 'sky', open: true,
+    rects: [
+      ['s', 3, 15, 9, 3], ['s', 28, 15, 9, 3], ['s', 15, 11, 10, 2],
+      ['p', 15, 18, 10], ['p', 1, 9, 6], ['p', 33, 9, 6], ['p', 17, 5, 6],
+      ['p', 9, 7, 4], ['p', 27, 7, 4],
+    ],
+    spawns: [[7, 15], [32, 15], [20, 11], [4, 9], [36, 9], [20, 5], [11, 7], [29, 7]],
+    crates: [[4, 9], [36, 9], [20, 5], [20, 18], [11, 7], [29, 7]],
+  },
+  {
+    name: 'Factory', desc: 'Corridors, shelves & catwalks', theme: 'metal', open: false,
+    rects: [
+      ['s', 0, 0, 40, 1], ['s', 0, 20, 40, 2], ['s', 0, 1, 1, 19], ['s', 39, 1, 1, 19],
+      ['s', 6, 16, 4, 4], ['s', 30, 16, 4, 4], ['s', 17, 15, 6, 2],
+      ['s', 1, 11, 9, 1], ['s', 30, 11, 9, 1], ['s', 14, 8, 12, 1],
+      ['p', 11, 17, 5], ['p', 24, 17, 5], ['p', 11, 12, 4], ['p', 25, 12, 4],
+      ['p', 3, 6, 5], ['p', 32, 6, 5], ['p', 17, 4, 6],
+    ],
+    spawns: [[3, 20], [36, 20], [20, 15], [3, 6], [36, 6], [13, 17], [26, 17], [20, 8]],
+    crates: [[20, 8], [5, 6], [34, 6], [20, 20], [13, 17], [26, 17]],
+  },
+];
+
+MAPS.forEach((m, i) => {
+  m.grid = new Uint8Array(COLS * ROWS);
+  for (const [k, x, y, w, h = 1] of m.rects)
+    for (let r = y; r < y + h; r++) for (let c = x; c < x + w; c++)
+      if (r >= 0 && r < ROWS && c >= 0 && c < COLS) m.grid[r * COLS + c] = k === 's' ? 1 : 2;
+  m.idx = i;
+});
+
+// =====================================================================
+//  UTILITIES
+// =====================================================================
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const rand = (a, b) => a + Math.random() * (b - a);
+function angLerp(a, b, t) {
+  const d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  const r = a + d * t;
+  return Math.atan2(Math.sin(r), Math.cos(r));
+}
+function rng(seed) { // mulberry32
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function tileAt(m, c, r) {
+  if (c < 0 || c >= COLS) return 1;
+  if (r < 0 || r >= ROWS) return 0;
+  return m.grid[r * COLS + c];
+}
+
+function spawnPt(sp) { return { x: sp[0] * TILE + TILE / 2, y: sp[1] * TILE }; }
+
+// =====================================================================
+//  GAME (one authoritative instance; server owns it, client only mirrors)
+// =====================================================================
+function createGame() {
+  const game = {
+    state: 'MENU', mapIdx: 0, map: MAPS[0], numPlayers: 0,
+    players: [], bullets: [], crates: [], shields: [],
+    crateTimer: 0, roundNum: 0, endTimer: 0, winner: null,
+    shake: 0, time: 0, bannerT: 0, countdown: 0,
+    events: [], // this tick's cosmetic fx for clients to replay
+  };
+
+  function emit(type, data) { game.events.push(Object.assign({ t: type }, data)); }
+
+  function makePlayer(slot, def, sp) {
+    return {
+      id: slot.id, slot: slot.index, name: slot.name, color: slot.color, dark: slot.dark,
+      x: sp.x - PW / 2, y: sp.y - PH, vx: 0, vy: 0,
+      onGround: true, coyote: 0, frozen: 0, jumpBuf: 0, airJumps: AIR_JUMPS, jumping: false,
+      hp: MAX_HP, hpLag: MAX_HP, alive: true,
+      gun: 'pistol', mag: GUNS.pistol.mag, reload: 0, cd: 0, burstLeft: 0, burstT: 0, spin: 0,
+      util: slot.util || 'shield', utilT: 0, utilCd: 0, utilHeld: false, utilHoldT: 0, holdDone: false,
+      aim: 0, facing: 1, target: null,
+      flash: 0, invuln: 0, squash: 0, runPhase: 0, recoil: 0, dustT: 0,
+      dmgAcc: 0, dmgAccT: 0, wins: 0,
+      input: { left: false, right: false, down: false, jumpHeld: false },
+    };
+  }
+
+  function startMatch(slots) {
+    game.map = MAPS[game.mapIdx];
+    for (const s of Object.values(slots)) s.wins = 0;
+    game.roundNum = 0;
+    startRound(slots);
+  }
+
+  function startRound(slots) {
+    game.roundNum++;
+    const list = Object.values(slots).filter(s => s.connected);
+    const spawns = game.map.spawns;
+    game.players = list.map((s, i) => makePlayer(s, null, spawnPt(spawns[i % spawns.length])));
+    for (const p of game.players) p.wins = s_wins(slots, p.id);
+    game.bullets = []; game.crates = []; game.shields = [];
+    game.crateTimer = FIRST_CRATE; game.endTimer = 0; game.winner = null; game.shake = 0;
+    game.state = 'PLAYING'; game.bannerT = 0; game.countdown = COUNTDOWN;
+    game.roundStartCount = game.players.length;
+    for (const p of game.players) emit('puff', { x: p.x + PW / 2, y: p.y + PH / 2, color: p.color });
+  }
+  function s_wins(slots, id) { return (slots[id] && slots[id].wins) || 0; }
+
+  function dust(x, y, n) {
+    emit('dust', { x, y, n, col: THEMES[game.map.theme].dust });
+  }
+  function sparks(x, y, col, n) { emit('sparks', { x, y, col, n }); }
+  function puff(x, y, col) { emit('puff', { x, y, color: col }); }
+  function text(x, y, s, color, size, vy) { emit('text', { x, y, s, color, size, vy: vy || -50 }); }
+  function ring(x, y, r0, r1, color, life) { emit('ring', { x, y, r0, r1, color, life: life || 0.4 }); }
+
+  function moveX(p, dx) {
+    p.x += dx;
+    const top = Math.floor(p.y / TILE), bot = Math.floor((p.y + PH - 0.001) / TILE);
+    if (dx > 0) {
+      const c = Math.floor((p.x + PW - 0.001) / TILE);
+      for (let r = top; r <= bot; r++) if (tileAt(game.map, c, r) === 1) { p.x = c * TILE - PW; p.vx = 0; break; }
+    } else if (dx < 0) {
+      const c = Math.floor(p.x / TILE);
+      for (let r = top; r <= bot; r++) if (tileAt(game.map, c, r) === 1) { p.x = (c + 1) * TILE; p.vx = 0; break; }
+    }
+  }
+  function moveY(p, dy) {
+    const prevBottom = p.y + PH;
+    p.y += dy;
+    p.onGround = false;
+    const l = Math.floor(p.x / TILE), r = Math.floor((p.x + PW - 0.001) / TILE);
+    if (dy > 0) {
+      const row = Math.floor((p.y + PH - 0.001) / TILE);
+      for (let c = l; c <= r; c++) {
+        const t = tileAt(game.map, c, row);
+        if (t === 1 || (t === 2 && prevBottom <= row * TILE + 0.5)) { p.y = row * TILE - PH; p.vy = 0; p.onGround = true; break; }
+      }
+    } else if (dy < 0) {
+      const row = Math.floor(p.y / TILE);
+      for (let c = l; c <= r; c++) if (tileAt(game.map, c, row) === 1) { p.y = (row + 1) * TILE; p.vy = 0; break; }
+    }
+  }
+
+  const pivot = p => ({ x: p.x + PW / 2, y: p.y + 18 });
+
+  function nearestEnemy(p) {
+    let best = null, bd = Infinity;
+    const cx = p.x + PW / 2, cy = p.y + PH / 2;
+    for (const o of game.players) {
+      if (o === p || !o.alive) continue;
+      const d = Math.hypot(o.x + PW / 2 - cx, o.y + PH / 2 - cy);
+      if (d < bd) { bd = d; best = o; }
+    }
+    return best;
+  }
+
+  function respawn(p) {
+    const sp = spawnPt(game.map.spawns[Math.floor(Math.random() * game.map.spawns.length)]);
+    p.x = sp.x - PW / 2; p.y = sp.y - PH; p.vx = 0; p.vy = 0; p.onGround = true;
+    p.invuln = RESPAWN_INVULN; p.frozen = RESPAWN_FREEZE;
+    p.burstLeft = 0; p.spin = 0;
+    puff(sp.x, sp.y - PH / 2, p.color);
+  }
+
+  function startReload(p) { if (p.reload <= 0) p.reload = GUNS[p.gun].reload; }
+
+  function updatePlayer(p, dt) {
+    p.flash = Math.max(0, p.flash - dt);
+    p.invuln = Math.max(0, p.invuln - dt);
+    p.squash *= Math.exp(-dt * 14);
+    p.recoil = Math.max(0, p.recoil - dt * 8);
+    p.hpLag = p.hpLag > p.hp ? Math.max(p.hp, p.hpLag - dt * 40) : p.hp;
+    p.frozen = Math.max(0, p.frozen - dt);
+    if (p.utilT > 0) { p.utilT -= dt; if (p.utilT <= 0) { p.utilT = 0; p.utilCd = UTILS[p.util].cd; } }
+    else p.utilCd = Math.max(0, p.utilCd - dt);
+    if (!p.alive) return;
+    if (p.frozen > 0) { p.vx = 0; p.vy = 0; p.jumpBuf = 0; return; }
+
+    if (p.utilHeld) {
+      p.utilHoldT += dt;
+      if (!p.holdDone && p.utilHoldT >= RELOAD_HOLD) { p.holdDone = true; tryManualReload(p); }
+    }
+    if (p.util === 'strength' && p.utilT > 0 && Math.random() < dt * 20)
+      emit('mote', { x: p.x + rand(0, PW), y: p.y + rand(10, PH) });
+
+    const g = GUNS[p.gun];
+    const dir = (p.input.right ? 1 : 0) - (p.input.left ? 1 : 0);
+
+    const maxRun = RUN_SPEED * (g.moveMul && p.input.down ? g.moveMul : 1);
+    const accel = p.onGround ? GROUND_ACCEL : AIR_ACCEL;
+    const fric = p.onGround ? GROUND_FRICTION : AIR_FRICTION;
+    if (dir !== 0) {
+      if (p.vx * dir < maxRun) { p.vx += dir * accel * dt; if (p.vx * dir > maxRun) p.vx = dir * maxRun; }
+      else p.vx = dir * Math.max(maxRun, Math.abs(p.vx) - fric * dt);
+    } else {
+      const f = fric * dt;
+      p.vx = Math.abs(p.vx) <= f ? 0 : p.vx - Math.sign(p.vx) * f;
+    }
+
+    p.coyote = p.onGround ? COYOTE : p.coyote - dt;
+    p.jumpBuf -= dt;
+    if (p.jumpBuf > 0) {
+      if (p.coyote > 0) {
+        p.vy = -JUMP_V; p.coyote = 0; p.jumpBuf = 0; p.jumping = true; p.onGround = false;
+        p.squash = -0.22; dust(p.x + PW / 2, p.y + PH, 6);
+      } else if (p.airJumps > 0) {
+        p.vy = -AIR_JUMP_V; p.airJumps--; p.jumpBuf = 0; p.jumping = true;
+        p.squash = -0.18;
+        emit('ring', { x: p.x + PW / 2, y: p.y + PH, r0: 4, r1: 22, life: 0.25, color: '#ffffff' });
+      }
+    }
+    if (p.jumping && !p.input.jumpHeld && p.vy < 0) { p.vy *= JUMP_CUT; p.jumping = false; }
+    if (p.vy >= 0) p.jumping = false;
+    p.vy = Math.min(MAX_FALL, p.vy + GRAVITY * dt);
+
+    const wasGround = p.onGround, preVy = p.vy;
+    moveX(p, p.vx * dt);
+    moveY(p, p.vy * dt);
+    p.x = clamp(p.x, 0, W - PW);
+    if (p.y < -400) { p.y = -400; p.vy = Math.max(p.vy, 0); }
+
+    if (p.onGround) {
+      p.airJumps = AIR_JUMPS;
+      if (!wasGround && preVy > 300) { p.squash = Math.min(0.35, preVy / 2500); dust(p.x + PW / 2, p.y + PH, 5); }
+      p.runPhase += dt * Math.abs(p.vx) * 0.05;
+      if (Math.abs(p.vx) > 150) { p.dustT -= dt; if (p.dustT <= 0) { p.dustT = 0.12; dust(p.x + PW / 2 - Math.sign(p.vx) * 8, p.y + PH, 1); } }
+    }
+
+    if (p.y > H + 80) {
+      p.hp -= FALL_DAMAGE;
+      text(clamp(p.x + PW / 2, 30, W - 30), H - 30, '-' + FALL_DAMAGE, '#ff5050', 20, -60);
+      if (p.hp <= 0) { p.hp = 0; p.y = H - PH; killPlayer(p); return; }
+      respawn(p);
+    }
+
+    const t = nearestEnemy(p);
+    p.target = t ? t.id : null;
+    const pv = pivot(p);
+    let want = null;
+    if (t) {
+      const dx = t.x + PW / 2 - pv.x, dy = t.y + PH / 2 - pv.y;
+      want = g.grav ? ballisticAngle(dx, dy, g.speed, g.grav) : Math.atan2(dy, dx);
+      p.aim = angLerp(p.aim, want, 1 - Math.exp(-dt * 25));
+      p.facing = dx >= 0 ? 1 : -1;
+    } else if (dir) { p.facing = dir; p.aim = dir > 0 ? 0 : Math.PI; }
+
+    p.cd = Math.max(0, p.cd - dt);
+    if (p.reload > 0) {
+      p.reload -= dt;
+      if (p.reload <= 0) { p.reload = 0; p.mag = g.mag; }
+    } else if (p.mag <= 0) startReload(p);
+
+    const held = !!p.input.down;
+    const canCharge = held && p.reload <= 0 && p.mag > 0 && !(g.charge && p.cd > 0);
+    if (g.windup) p.spin = canCharge ? Math.min(g.windup, p.spin + dt) : Math.max(0, p.spin - dt * 2);
+
+    if (p.burstLeft > 0) {
+      p.burstT -= dt;
+      if (p.burstT <= 0) {
+        if (p.mag > 0 && p.reload <= 0 && want !== null) { fire(p, want); p.burstLeft--; p.burstT = g.burstGap; }
+        else p.burstLeft = 0;
+      }
+    }
+
+    if (held) {
+      const spunUp = !g.windup || p.spin >= g.windup;
+      if (want !== null && p.reload <= 0 && p.cd <= 0 && p.mag > 0 && spunUp && p.burstLeft === 0) {
+        fire(p, want);
+        p.cd = g.interval;
+        if (g.charge) p.spin = 0;
+        if (g.burst) { p.burstLeft = g.burst - 1; p.burstT = g.burstGap; }
+      }
+    }
+  }
+
+  function tryManualReload(p) {
+    const g = GUNS[p.gun];
+    if (!p.alive || p.frozen > 0 || p.reload > 0 || p.mag >= g.mag) return;
+    p.burstLeft = 0; p.spin = 0;
+    startReload(p);
+    text(p.x + PW / 2, p.y - 34, 'RELOAD', '#dddddd', 12, -40);
+  }
+
+  function useUtility(p) {
+    if (!p.alive || p.frozen > 0) return;
+    const u = UTILS[p.util];
+    const cx = p.x + PW / 2, cy = p.y + PH / 2;
+    if (p.utilT > 0 || p.utilCd > 0) {
+      text(cx, p.y - 34, p.utilT > 0 ? 'ACTIVE' : Math.ceil(p.utilCd) + 's', '#9aa0ac', 12, -30);
+      return;
+    }
+    if (p.util === 'shield') {
+      p.utilT = u.dur + u.shrink;
+      game.shields.push({ owner: p.id, x: cx, y: cy, r: u.radius, t: u.dur + u.shrink, flash: 0, color: p.color });
+    } else p.utilT = u.dur;
+    ring(cx, cy, 10, 60, u.color, 0.4);
+    text(cx, p.y - 34, u.name.toUpperCase() + '!', u.color, 15, -50);
+  }
+  const strMult = p => (p.util === 'strength' && p.utilT > 0 ? UTILS.strength.mult : 1);
+  const deflecting = p => p.util === 'deflect' && p.utilT > 0;
+  const inCircle = (s, x, y) => (x - s.x) ** 2 + (y - s.y) ** 2 < s.r * s.r;
+
+  function updateShields(dt) {
+    const U = UTILS.shield;
+    for (const s of game.shields) {
+      s.t -= dt; s.flash = Math.max(0, s.flash - dt);
+      s.r = s.t > U.shrink ? U.radius : U.radius * Math.max(0, s.t / U.shrink);
+    }
+    game.shields = game.shields.filter(s => s.t > 0 && byId(s.owner) && byId(s.owner).alive);
+    for (const s of game.shields) for (const p of game.players) {
+      if (!p.alive || p.id === s.owner) continue;
+      const dx = p.x + PW / 2 - s.x, dy = p.y + PH / 2 - s.y, d = Math.hypot(dx, dy), minD = s.r + PW / 2;
+      if (d >= minD || s.r < 4) continue;
+      const nx = d > 0.01 ? dx / d : (p.x + PW / 2 >= s.x ? 1 : -1), ny = d > 0.01 ? dy / d : 0, push = minD - d;
+      moveX(p, nx * push);
+      if (Math.abs(ny * push) > 0.01) moveY(p, ny * push);
+      const vn = p.vx * nx + p.vy * ny;
+      if (vn < 0) { p.vx -= vn * nx; p.vy -= vn * ny; }
+    }
+  }
+
+  function byId(id) { return game.players.find(p => p.id === id); }
+
+  function fire(p, ang) {
+    const g = GUNS[p.gun], pv = pivot(p);
+    const mx = pv.x + Math.cos(ang) * g.len, my = pv.y + Math.sin(ang) * g.len;
+    for (let n = 0; n < g.pellets; n++) {
+      let a = ang;
+      if (g.pellets > 1) a += ((n / (g.pellets - 1)) * 2 - 1) * g.spread * DEG + rand(-3, 3) * DEG;
+      else a += rand(-1, 1) * g.spread * DEG;
+      const sp = g.speed * (g.pellets > 1 || g.flame ? rand(0.85, 1.1) : 1);
+      game.bullets.push({
+        x: mx, y: my, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, owner: p.id, gun: p.gun, dist: 0, seg: 0, age: 0, dead: false,
+        hit: g.pierce ? new Set() : null, mult: strMult(p), pts: g.beam ? [[mx, my]] : null,
+        id: (game._bid = (game._bid || 0) + 1),
+      });
+    }
+    p.mag--; p.recoil = 1;
+    p.vx -= Math.cos(ang) * g.push;
+    if (!p.onGround) p.vy -= Math.sin(ang) * g.push * 0.6;
+    if (!g.flame) {
+      emit('flash', { x: mx, y: my, size: (g.pellets > 1 || g.splash || g.beam) ? 22 : 14, color: g.color });
+      emit('casing', { x: mx, y: my, ang, facing: p.facing, gun: p.gun });
+    }
+    if (g.shake) game.shake = Math.max(game.shake, g.shake);
+    if (p.mag <= 0) startReload(p);
+  }
+
+  function ballisticAngle(dx, dy, v, grav) {
+    const x = Math.max(1, Math.abs(dx)), Y = -dy, v2 = v * v;
+    const disc = v2 * v2 - grav * (grav * x * x + 2 * Y * v2);
+    const th = disc < 0 ? Math.PI / 4 : Math.atan((v2 - Math.sqrt(disc)) / (grav * x));
+    return dx >= 0 ? -th : Math.PI + th;
+  }
+
+  function dmgAt(g, dist) { return g.dmg + (g.minDmg - g.dmg) * clamp(dist / g.range, 0, 1); }
+
+  function hurt(p, dmg, nx, ny, kb) {
+    if (!p.alive || p.invuln > 0 || dmg <= 0) return;
+    p.hp = Math.max(0, p.hp - dmg);
+    p.flash = 0.08;
+    p.vx += nx * kb;
+    p.vy += ny * kb * 0.6 - kb * 0.2;
+    p.dmgAcc += dmg;
+    if (p.dmgAccT <= 0) p.dmgAccT = 0.07;
+    if (dmg >= 10) game.shake = Math.max(game.shake, dmg * 0.25);
+    if (p.hp <= 0) killPlayer(p);
+  }
+
+  function killPlayer(p) {
+    p.alive = false; p.hp = 0;
+    const cx = p.x + PW / 2, cy = clamp(p.y + PH / 2, 0, H - 10);
+    emit('kill', { x: cx, y: cy, color: p.color, dark: p.dark });
+    game.shake = Math.max(game.shake, 9);
+  }
+
+  function explode(b) {
+    const g = GUNS[b.gun], base = dmgAt(g, b.dist);
+    const owner = byId(b.owner);
+    for (const p of game.players) {
+      if (!p.alive) continue;
+      const cx = p.x + PW / 2, cy = p.y + PH / 2;
+      const dx = cx - b.x, dy = cy - b.y, d = Math.hypot(dx, dy);
+      const reach = g.splash + PW / 2;
+      if (d > reach) continue;
+      if (game.shields.some(s => inCircle(s, cx, cy) && !inCircle(s, b.x, b.y))) continue;
+      const f = 1 - clamp(d / reach, 0, 1) * 0.6, n = d || 1;
+      hurt(p, base * f * (p.id === b.owner ? g.selfDmg : b.mult), dx / n, dy / n - 0.3, g.kb * f);
+    }
+    emit('explode', { x: b.x, y: b.y, splash: g.splash });
+    game.shake = Math.max(game.shake, 12);
+  }
+
+  function updateBullets(dt) {
+    for (const b of game.bullets) {
+      if (b.dead) continue;
+      const g = GUNS[b.gun];
+      b.age += dt;
+      if (g.fuse && b.age >= g.fuse) { b.dead = true; explode(b); continue; }
+      if (g.grav) b.vy = Math.min(1400, b.vy + g.grav * dt);
+      const sp = Math.hypot(b.vx, b.vy) || 1;
+      const steps = Math.max(1, Math.ceil(sp * dt / 8)), sdt = dt / steps;
+      if (g.splash && Math.random() < 0.6) emit('smoketrail', { x: b.x - b.vx * 0.02, y: b.y - b.vy * 0.02 });
+      for (let s = 0; s < steps && !b.dead; s++) {
+        const ox = b.x, oy = b.y;
+        b.x += b.vx * sdt; b.y += b.vy * sdt; b.dist += sp * sdt; b.seg += sp * sdt;
+        if (!g.fuse && b.dist >= g.range) {
+          b.dead = true;
+          if (g.splash) explode(b);
+          else if (!g.flame) emit('dot', { x: b.x, y: b.y, color: g.color });
+          break;
+        }
+        if (b.x < -40 || b.x > W + 40 || b.y < -400 || b.y > H + 60) { b.dead = true; break; }
+
+        let bounced = false;
+        for (const sh of game.shields) {
+          if (sh.owner === b.owner || sh.r < 4 || !inCircle(sh, b.x, b.y)) continue;
+          if (g.flame || inCircle(sh, ox, oy)) { b.dead = true; break; }
+          const dx = ox - sh.x, dy = oy - sh.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
+          const dot = b.vx * nx + b.vy * ny;
+          b.vx -= 2 * dot * nx; b.vy -= 2 * dot * ny;
+          b.x = ox; b.y = oy; b.seg = 0; sh.flash = 0.15;
+          if (b.pts) b.pts.push([ox, oy]);
+          sparks(ox, oy, UTILS.shield.color, 3);
+          bounced = true; break;
+        }
+        if (b.dead) break;
+        if (bounced) continue;
+
+        if (tileAt(game.map, Math.floor(b.x / TILE), Math.floor(b.y / TILE)) === 1) {
+          if (g.bounce || g.ricochet) {
+            const hitX = tileAt(game.map, Math.floor(b.x / TILE), Math.floor(oy / TILE)) === 1;
+            const hitY = tileAt(game.map, Math.floor(ox / TILE), Math.floor(b.y / TILE)) === 1;
+            const k = g.ricochet ? 1 : g.bounce;
+            b.x = ox; b.y = oy; b.seg = 0;
+            if (hitX || !hitY) b.vx *= -k;
+            if (hitY || !hitX) { b.vy *= -k; if (!g.ricochet) b.vx *= 0.75; }
+            if (b.pts) b.pts.push([ox, oy]);
+            if (sp > 200) sparks(b.x, b.y, g.ricochet ? g.color : '#dddddd', g.ricochet ? 5 : 2);
+            if (g.ricochet) continue;
+            break;
+          }
+          b.dead = true;
+          if (g.splash) explode(b);
+          else if (!g.flame) sparks(ox, oy, g.color, 4);
+          break;
+        }
+        for (const p of game.players) {
+          if (!p.alive || p.id === b.owner || (b.hit && b.hit.has(p.id))) continue;
+          if (b.x > p.x - 3 && b.x < p.x + PW + 3 && b.y > p.y - 3 && b.y < p.y + PH + 3) {
+            if (deflecting(p) && !g.splash) {
+              const src = byId(b.owner);
+              let tx = -b.vx, ty = -b.vy;
+              if (src && src.alive) { tx = src.x + PW / 2 - b.x; ty = src.y + PH / 2 - b.y; }
+              const tl = Math.hypot(tx, ty) || 1;
+              b.vx = tx / tl * sp; b.vy = ty / tl * sp;
+              b.owner = p.id; b.mult = strMult(p); b.seg = 0;
+              if (b.hit) b.hit = new Set([p.id]);
+              if (b.pts) b.pts.push([b.x, b.y]);
+              sparks(b.x, b.y, UTILS.deflect.color, 6);
+              break;
+            }
+            if (g.splash) { b.dead = true; explode(b); break; }
+            hurt(p, dmgAt(g, b.dist) * b.mult, b.vx / sp, b.vy / sp, g.kb);
+            if (g.pierce) { b.hit.add(p.id); if (!g.flame) sparks(b.x, b.y, '#ffffff', 8); }
+            else { b.dead = true; sparks(b.x, b.y, '#ffffff', 5); break; }
+          }
+        }
+      }
+      if (b.dead && b.pts) {
+        b.pts.push([b.x, b.y]);
+        emit('beam', { pts: b.pts, color: g.color });
+        b.pts = null;
+      }
+    }
+    game.bullets = game.bullets.filter(b => !b.dead);
+  }
+
+  function pickGun() {
+    const list = Object.keys(GUNS).filter(k => GUNS[k].weight > 0);
+    let r = Math.random() * list.reduce((s, k) => s + GUNS[k].weight, 0);
+    for (const k of list) { r -= GUNS[k].weight; if (r <= 0) return k; }
+    return list[0];
+  }
+  function spawnCrate() {
+    if (game.crates.length >= MAX_CRATES) return;
+    const free = game.map.crates.filter(([cc, r]) => !game.crates.some(c => c.cc === cc && c.r === r));
+    if (!free.length) return;
+    const [cc, r] = free[Math.floor(Math.random() * free.length)];
+    const c = { cc, r, x: cc * TILE + TILE / 2, y: r * TILE - 16, gun: pickGun(), t: 0, dead: false, id: (game._cid = (game._cid || 0) + 1) };
+    game.crates.push(c);
+    ring(c.x, c.y, 4, 40, GUNS[c.gun].color, 0.4);
+  }
+  function updateCrates(dt) {
+    if (game.state === 'PLAYING') { game.crateTimer -= dt; if (game.crateTimer <= 0) { game.crateTimer = CRATE_INTERVAL; spawnCrate(); } }
+    for (const c of game.crates) {
+      c.t += dt;
+      for (const p of game.players) {
+        if (!p.alive) continue;
+        if (Math.abs(p.x + PW / 2 - c.x) < PW / 2 + 13 && Math.abs(p.y + PH / 2 - c.y) < PH / 2 + 13) {
+          const g = GUNS[c.gun];
+          p.gun = c.gun; p.mag = g.mag; p.reload = 0; p.cd = 0.1; p.burstLeft = 0; p.spin = 0;
+          text(c.x, c.y - 24, g.name.toUpperCase(), g.color, 16, -50);
+          ring(c.x, c.y, 6, 36, g.color, 0.3);
+          c.dead = true;
+          break;
+        }
+      }
+    }
+    game.crates = game.crates.filter(c => !c.dead);
+  }
+
+  function update(dt, slots) {
+    game.events = [];
+    game.time += dt;
+    if (game.state === 'MENU') return;
+    game.shake = Math.max(0, game.shake - dt * 30);
+    game.bannerT = Math.max(0, game.bannerT - dt);
+    if (game.countdown > 0) {
+      const before = Math.ceil(game.countdown);
+      game.countdown -= dt;
+      if (game.countdown <= 0) { game.countdown = 0; game.bannerT = 0.9; }
+      else if (Math.ceil(game.countdown) !== before) game.shake = Math.max(game.shake, 3);
+      return;
+    }
+    for (const p of game.players) updatePlayer(p, dt);
+    updateShields(dt);
+    updateBullets(dt);
+    updateCrates(dt);
+    for (const p of game.players) {
+      if (p.dmgAccT > 0) {
+        p.dmgAccT -= dt;
+        if (p.dmgAccT <= 0) {
+          const d = p.dmgAcc;
+          text(p.x + PW / 2 + rand(-6, 6), p.y - 22, d < 10 ? d.toFixed(1) : String(Math.round(d)), d >= 20 ? '#ff5050' : d >= 8 ? '#ffb040' : '#ffffff', d >= 20 ? 22 : 15, -70);
+          p.dmgAcc = 0;
+        }
+      }
+    }
+    if (game.state === 'PLAYING') {
+      if (game.players.filter(p => p.alive).length <= 1 && (game.roundStartCount || 0) > 1) {
+        game.endTimer += dt;
+        if (game.endTimer > 0.9) {
+          const living = game.players.filter(p => p.alive);
+          game.winner = living.length === 1 ? living[0].id : null;
+          if (game.winner && slots[game.winner]) slots[game.winner].wins = (slots[game.winner].wins || 0) + 1;
+          game.state = 'ROUND_OVER';
+        }
+      }
+    }
+  }
+
+  return {
+    game, update, startMatch, startRound, useUtility, tryManualReload,
+  };
+}
+
+const api = {
+  W, H, TILE, COLS, ROWS, PW, PH, MAX_HP,
+  GUNS, UTILS, UTIL_KEYS, THEMES, MAPS, PALETTE,
+  COUNTDOWN, TAP_MAX, RELOAD_HOLD, LOW_AMMO, JUMP_BUFFER,
+  clamp, rand, rng, angLerp, tileAt, spawnPt,
+  createGame,
+};
+
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+else root.PB = api;
+
+})(typeof window !== 'undefined' ? window : globalThis);

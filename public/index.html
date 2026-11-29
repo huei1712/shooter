@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixel Brawl - Online Multiplayer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2307080d'/%3E%3Crect x='3' y='3' width='4' height='4' fill='%23ff4d5e'/%3E%3Crect x='9' y='9' width='4' height='4' fill='%234d9bff'/%3E%3C/svg%3E">
+<style>
+  html, body { margin: 0; height: 100%; background: #07080d; overflow: hidden; font-family: "Courier New", monospace; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; width: min(100vw, calc(100vh * 1280 / 704)); height: auto; background: #000; image-rendering: pixelated; }
+  #joinOverlay {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at center, #1a1f33 0%, #05060c 100%); z-index: 20;
+  }
+  #joinBox { text-align: center; color: #e6e9f2; }
+  #joinBox h1 { font-size: 40px; margin: 0 0 4px; color: #fff; text-shadow: 2px 2px 0 #ff4d5e, -2px -2px 0 #4d9bff; }
+  #joinBox p { color: #9aa0ac; margin: 4px 0 20px; }
+  #joinBox input {
+    font-family: inherit; font-size: 18px; padding: 10px 14px; width: 260px; text-align: center;
+    background: #11131c; border: 2px solid #3a3f52; color: #fff; border-radius: 4px; outline: none;
+  }
+  #joinBox input:focus { border-color: #4d9bff; }
+  #joinBox button {
+    font-family: inherit; font-size: 18px; padding: 10px 22px; margin-left: 8px; cursor: pointer;
+    background: #4d9bff; border: none; color: #06101f; border-radius: 4px; font-weight: bold;
+  }
+  #joinBox button:hover { background: #7fb8ff; }
+  #joinErr { color: #ff5a5a; min-height: 20px; margin-top: 10px; font-size: 13px; }
+  #joinBox .hint { font-size: 12px; color: #6a7186; margin-top: 18px; line-height: 1.6; }
+  #connStatus {
+    position: fixed; top: 8px; right: 10px; font-size: 11px; color: #8890a4; z-index: 10;
+    background: rgba(0,0,0,0.5); padding: 3px 8px; border-radius: 3px;
+  }
+</style>
+</head>
+<body>
+<div id="connStatus">connecting...</div>
+<div id="joinOverlay">
+  <div id="joinBox">
+    <h1>PIXEL BRAWL</h1>
+    <p>ONLINE MULTIPLAYER PLATFORM SHOOTER</p>
+    <div>
+      <input id="nameInput" maxlength="16" placeholder="Nhập tên của bạn" autocomplete="off">
+      <button id="joinBtn">VÀO PHÒNG</button>
+    </div>
+    <div id="joinErr"></div>
+    <div class="hint">
+      DI CHUYỂN: A / D &nbsp;&nbsp; NHẢY: W &nbsp;&nbsp; BẮN (auto-aim): giữ S &nbsp;&nbsp; KỸ NĂNG: F (giữ 2s để nạp đạn)<br>
+      Mọi người chơi chung 1 trận - ai cũng có thể chọn map và bắt đầu.
+    </div>
+  </div>
+</div>
+<canvas id="game" width="1280" height="704"></canvas>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/shared/game.js"></script>
+<script src="/client.js"></script>
+</body>
+</html>
