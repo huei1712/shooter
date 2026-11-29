@@ -203,6 +203,15 @@ io.on('connection', socket => {
     }
   });
 
+  // Leaving on purpose frees the slot right away (a dropped connection keeps it for GRACE_MS).
+  socket.on('leaveRoom', () => {
+    const c = ctx(socket); if (!c) return;
+    const { room, slot } = c;
+    socket.leave(room.code);
+    socket.data.room = null; socket.data.pid = null;
+    removeSlot(room, slot.pid);
+  });
+
   socket.on('disconnect', () => {
     const c = ctx(socket); if (!c) return;
     c.slot.sid = null; c.slot.offlineAt = Date.now(); c.slot.queue = [];
@@ -210,6 +219,16 @@ io.on('connection', socket => {
     emitLobby(c.room);
   });
 });
+
+function removeSlot(room, pid) {
+  delete room.slots[pid];
+  const i = room.game.players.findIndex(p => p.id === pid);
+  if (i >= 0) room.game.players.splice(i, 1);
+  if (!slotsOf(room).length) { rooms.delete(room.code); return; }
+  ensureHost(room);
+  if (room.game.state === 'ROUND_OVER' && onlineSlots(room).length < MIN_PLAYERS) goMenu(room);
+  emitLobby(room);
+}
 
 // Inputs to run for player p this step: exactly one per step in steady state (each input is
 // one simulation step, so the server matches the client's prediction), played out from a small

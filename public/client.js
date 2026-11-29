@@ -760,6 +760,7 @@ function drawHUD(players, snap) {
   txt(`ROUND ${snap.roundNum}  ·  ${MAPS[snap.mapIdx].name.toUpperCase()}`, 20, H - 12, 13, '#cfd6e6', 'left');
   if (isHost()) txt('ESC: MAP SELECT', W - 20, H - 12, 13, '#cfd6e6', 'right');
   txt(`PHÒNG ${myRoomCode || ''}  ·  ${ping}ms`, W / 2, H - 12, 12, ping > 150 ? '#ff9a6a' : '#8890a4');
+  textBtn(W / 2 + 110, H - 28, 110, 22, 'RỜI PHÒNG', '#ff8a8a', () => leaveRoom(curState === 'PLAYING'));
   const iy = 8 + rows * (98 * s + 6) - 2;
   for (const p of players) {
     if (!p.alive || p.y + PH > 0) continue;
@@ -823,6 +824,34 @@ function arrowBtn(cx, cy, dir, fn) {
   ctx.closePath(); ctx.fill();
   addBtn(b.x, b.y, b.w, b.h, fn);
 }
+function textBtn(x, y, w, h, label, color, fn) {
+  const b = { x, y, w, h };
+  const hov = inRect(b, mouse.x, mouse.y);
+  ctx.fillStyle = hov ? 'rgba(255,90,90,0.35)' : 'rgba(0,0,0,0.45)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = hov ? color : 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  txt(label, x + w / 2, y + h / 2 + 5, 13, hov ? '#ffffff' : color);
+  addBtn(x, y, w, h, fn);
+}
+
+function leaveRoom(ask) {
+  if (!joined) return;
+  if (ask && !confirm('Rời phòng giữa trận?')) return;
+  socket.emit('leaveRoom');
+  joined = false; myPid = null; myRoomCode = null;
+  lobby = { code: '', state: 'MENU', mapIdx: 0, host: null, slots: [] };
+  infoCache.clear();
+  curState = 'MENU';
+  resetWorld();
+  pressed.clear();
+  history.replaceState(null, '', location.pathname);
+  codeInput.value = '';
+  joinErr.textContent = '';
+  setTab('create');
+  joinOverlay.style.display = 'flex';
+}
+
 function drawSprite(info, x, feetY, scale, idx) {
   const bob = Math.sin(time * 3 + idx * 2) > 0.3 ? 1 : 0;
   ctx.save();
@@ -848,6 +877,7 @@ function renderLobby() {
   txt(myRoomCode || '----', rb.x + rb.w / 2, rb.y + 50, 32, '#ffd84a');
   txt('bấm để copy link mời', rb.x + rb.w / 2, rb.y + 65, 10, '#8890a4');
   addBtn(rb.x, rb.y, rb.w, rb.h, copyInvite);
+  textBtn(rb.x, rb.y + rb.h + 8, rb.w, 26, 'RỜI PHÒNG', '#ff8a8a', () => leaveRoom(false));
   txt(ping ? `ping ${ping}ms` : 'ping ...', W - 20, 24, 12, ping > 150 ? '#ff9a6a' : '#8890a4', 'right');
 
   ctx.font = 'bold 64px "Courier New", monospace'; ctx.textAlign = 'center';
@@ -949,7 +979,7 @@ function renderLobby() {
     txt(!ready ? 'CẦN ÍT NHẤT 2 NGƯỜI ĐỂ BẮT ĐẦU' : `ĐỢI ${hostName.toUpperCase()} (CHỦ PHÒNG) BẮT ĐẦU...`, W / 2, sb.y + 27, 15, '#9aa0ac');
   }
 
-  if (toastT > 0) txt(toast, rb.x + 6, rb.y + rb.h + 18, 12, '#7dff9a', 'left');
+  if (toastT > 0) txt(toast, rb.x + 6, rb.y + rb.h + 52, 12, '#7dff9a', 'left');
   canvas.style.cursor = uiButtons.some(b => inRect(b, mouse.x, mouse.y)) ? 'pointer' : 'default';
 }
 
@@ -968,7 +998,7 @@ function canvasPos(e) {
 canvas.addEventListener('mousemove', e => { const p = canvasPos(e); mouse.x = p.x; mouse.y = p.y; });
 canvas.addEventListener('mouseleave', () => { mouse.x = mouse.y = -1; });
 canvas.addEventListener('mousedown', e => {
-  if (!joined || curState !== 'MENU') return;
+  if (!joined) return;
   const p = canvasPos(e);
   const b = uiButtons.find(btn => inRect(btn, p.x, p.y));
   if (b) b.fn();
@@ -1076,6 +1106,7 @@ socket.on('joined', d => {
   nameInput.blur(); codeInput.blur();
 });
 socket.on('lobby', d => {
+  if (!joined) return;
   lobby = d;
   infoCache.clear();
   for (const s of d.slots) {
@@ -1088,6 +1119,7 @@ socket.on('lobby', d => {
 });
 
 socket.on('s', d => {
+  if (!joined) return;
   const now = performance.now();
   if (d.s === 'MENU') { if (curState !== 'MENU') resetWorld(); curState = 'MENU'; return; }
   curState = d.s;
@@ -1220,6 +1252,7 @@ function drawGameNotices(snap) {
 }
 
 function renderGame(now) {
+  uiButtons = [];
   interpMs += (interpTarget - interpMs) * 0.02;
   const rt = now * TPMS + clockOffset - interpMs * TPMS;
   net.underrun = false;
@@ -1273,6 +1306,7 @@ function renderGame(now) {
   drawGameNotices(snap);
   if (net.underrun) net.underruns++;
   if (showDebug) drawDebug();
+  canvas.style.cursor = uiButtons.some(b => inRect(b, mouse.x, mouse.y)) ? 'pointer' : 'default';
 }
 
 function drawDebug() {
@@ -1390,7 +1424,7 @@ function frame(now) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
   if (!joined || curState === 'MENU' || !newest || clockOffset === null) renderLobby();
-  else { canvas.style.cursor = 'default'; renderGame(now); }
+  else renderGame(now);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
