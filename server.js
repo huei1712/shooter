@@ -18,7 +18,10 @@ const SNAP_EVERY = 4;          // broadcast every 4 steps = 30 Hz
 const MIN_PLAYERS = 2;
 const GRACE_MS = 15000;        // keep a dropped player's slot (and character) this long
 const STARVE_STEPS = 15;       // no input for 125 ms -> step the player with keys released
-const MAX_BACKLOG = 24;        // never let more than 200 ms of input pile up
+const MAX_BACKLOG = 30;        // never let more than 250 ms of input pile up
+// Per-player jitter buffer (in steps): inputs that arrive in clumps are played out evenly,
+// so other people see that player move smoothly. Grows after an underrun, shrinks when calm.
+const BUF_MIN = 2, BUF_MAX = 14, BUF_START = 4;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 const rooms = new Map();
@@ -75,7 +78,7 @@ function newSlot(room, socket, data) {
     name: sanitizeName(data.name), colorIdx: freeColor(room, data.colorIdx),
     acc: PB.ACCESSORIES.includes(data.acc) ? data.acc : 'none',
     util: PB.UTIL_KEYS.includes(data.util) ? data.util : 'shield',
-    wins: 0, queue: [], lastRecvSeq: 0, starve: 0, offlineAt: 0,
+    wins: 0, queue: [], lastRecvSeq: 0, starve: 0, offlineAt: 0, buffering: true, target: BUF_START, calm: 0,
   };
   room.slots[slot.pid] = slot;
   return slot;
@@ -118,7 +121,7 @@ io.on('connection', socket => {
     const token = typeof data.token === 'string' ? data.token : '';
     const old = token && slotsOf(room).find(s => s.token === token && (s.offlineAt || !io.sockets.sockets.get(s.sid)));
     if (old) {
-      old.sid = socket.id; old.offlineAt = 0; old.queue = []; old.starve = 0; old.lastRecvSeq = 0;
+      old.sid = socket.id; old.offlineAt = 0; old.queue = []; old.starve = 0; old.lastRecvSeq = 0; old.buffering = true;
       const p = room.game.players.find(pl => pl.id === old.pid);
       if (p) p.seq = 0; // a reloaded page restarts its input sequence
       return attach(socket, room, old);
@@ -208,22 +211,38 @@ io.on('connection', socket => {
   });
 });
 
-// Inputs to run for player p this step. Normally exactly one; two to catch up after a burst;
-// none if nothing has arrived (the player simply waits, so no step is ever guessed).
+// Inputs to run for player p this step: exactly one per step in steady state (each input is
+// one simulation step, so the server matches the client's prediction), played out from a small
+// jitter buffer; two to catch up after a burst; none while (re)filling the buffer.
 const NONE = [], RELEASED = [0];
 function takeInputs(room, p, draining) {
   const s = room.slots[p.id];
   if (!s) return NONE;
   const q = s.queue;
   if (draining) { // countdown: consume everything, players don't move yet
+    s.buffering = true;
     if (!q.length) return NONE;
     p.seq = q[q.length - 1].s;
     return q.splice(0).map(i => i.b);
   }
   while (q.length > MAX_BACKLOG) { const a = q.shift(); room.applyInput(p, a.b); p.seq = a.s; }
-  if (!q.length) return ++s.starve > STARVE_STEPS ? RELEASED : NONE;
+  if (s.buffering) {
+    if (q.length >= s.target || (q.length && s.starve > STARVE_STEPS)) s.buffering = false;
+    else return ++s.starve > STARVE_STEPS ? RELEASED : NONE;
+  }
+  if (!q.length) { // underrun: wait for a slightly deeper buffer next time
+    s.buffering = true; s.calm = 0;
+    s.target = Math.min(BUF_MAX, s.target + 2);
+    stats.underruns++;
+    return ++s.starve > STARVE_STEPS ? RELEASED : NONE;
+  }
   s.starve = 0;
-  const out = q.splice(0, q.length > 3 ? 2 : 1);
+  let n = q.length > s.target + 8 ? 2 : 1;
+  if (++s.calm > 600) { // 5 s without an underrun: trim the buffer by one step
+    s.calm = 0;
+    if (s.target > BUF_MIN) { s.target--; if (q.length > s.target) n = 2; }
+  }
+  const out = q.splice(0, n);
   p.seq = out[out.length - 1].s;
   return out.map(i => i.b);
 }
@@ -268,19 +287,42 @@ setInterval(() => {
   }
 }, 1000);
 
-// Fixed 120 Hz simulation, scheduled to wake about once per step.
+// Fixed 120 Hz simulation; wakes every 2 steps (~60x/s) to stay light on small instances.
+const stats = { underruns: 0, maxLateMs: 0, stalls: 0, busyMs: 0, since: Date.now() };
 let nextAt = performance.now();
 function loop() {
   const now = performance.now();
+  const late = now - nextAt;
+  if (late > stats.maxLateMs) stats.maxLateMs = late;
+  if (late > 50) stats.stalls++;
   let n = 0;
   while (now >= nextAt && n < 30) {
     for (const room of rooms.values()) stepRoom(room);
     nextAt += STEP * 1000; n++;
   }
   if (n === 30) nextAt = now + STEP * 1000;
-  setTimeout(loop, Math.max(1, nextAt - performance.now()));
+  stats.busyMs += performance.now() - now;
+  setTimeout(loop, Math.max(1, nextAt + STEP * 1000 - performance.now()));
 }
 loop();
+
+function statsPayload() {
+  const secs = (Date.now() - stats.since) / 1000;
+  let players = 0;
+  for (const r of rooms.values()) players += Object.keys(r.slots).length;
+  return {
+    rooms: rooms.size, players, windowSec: Math.round(secs),
+    cpuPercent: Math.round(stats.busyMs / 10 / secs * 10) / 10,
+    maxLoopLateMs: Math.round(stats.maxLateMs), stallsOver50ms: stats.stalls, inputUnderruns: stats.underruns,
+  };
+}
+app.get('/stats', (req, res) => res.json(statsPayload()));
+setInterval(() => {
+  const st = statsPayload();
+  if (st.players && (st.stallsOver50ms || st.maxLoopLateMs > 30))
+    console.log('[perf]', JSON.stringify(st)); // shows up in the Render log when the instance is CPU-starved
+  stats.underruns = 0; stats.maxLateMs = 0; stats.stalls = 0; stats.busyMs = 0; stats.since = Date.now();
+}, 60000);
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log('Pixel Brawl server listening on :' + PORT));

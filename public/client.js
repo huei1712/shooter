@@ -979,7 +979,11 @@ canvas.addEventListener('mousedown', e => {
 // =====================================================================
 const socket = io({ transports: ['websocket', 'polling'] });
 const TPMS = 120 / 1000;      // server ticks per ms
-const INTERP = 12;            // render others 12 ticks (100 ms) in the past
+// Others are drawn this far in the past; it grows/shrinks with the measured jitter of
+// snapshot arrival so a late packet never leaves us without data (= no stutter).
+let interpMs = 100, interpTarget = 100, jitPeak = 30, jitAvg = 10, lastSnapAt = 0;
+const net = { underruns: 0, fps: 0, frames: 0, fpsT: 0, tickRate: 120, tickK: 0, tickT: 0, sendT: 0 };
+let showDebug = false;
 let joined = false, myPid = null, myRoomCode = null, ping = 0;
 let curState = 'MENU';
 let lobby = { code: '', state: 'MENU', mapIdx: 0, slots: [] };
@@ -994,6 +998,7 @@ const onlineCount = () => lobby.slots.filter(s => !s.off).length;
 
 // prediction
 let pred = null, pending = [], seq = 0, corrX = 0, corrY = 0, stepAcc = 0;
+let prevPX = 0, prevPY = 0, renderAlpha = 1, outFirst = 0, outBits = [];
 
 function resetWorld() {
   snaps = []; newest = null; evQueue = []; clockOffset = null;
@@ -1090,6 +1095,14 @@ socket.on('s', d => {
     k: d.k, state: d.s, mapIdx: d.m, roundNum: d.rn, winner: d.w, countdown: d.cd, bannerT: d.bn, shake: d.sh,
     players: d.p.map(PBW.decPlayer), bullets: d.b.map(PBW.decBullet), crates: d.c.map(PBW.decCrate), shields: d.h.map(PBW.decShield), at: now,
   };
+  if (lastSnapAt) {
+    const dev = Math.abs(now - lastSnapAt - 1000 / 30);
+    jitAvg += (dev - jitAvg) * 0.05;
+    jitPeak = Math.max(jitPeak * 0.997, dev);
+    interpTarget = clamp(45 + jitPeak * 1.2 + jitAvg, 70, 260);
+  }
+  lastSnapAt = now;
+  if (now - net.tickT > 1000) { if (net.tickT) net.tickRate = (s.k - net.tickK) / ((now - net.tickT) / 1000); net.tickK = s.k; net.tickT = now; }
   // Estimate the server clock; lean on the fastest-arriving packets.
   const sample = s.k - now * TPMS;
   if (clockOffset === null || Math.abs(sample - clockOffset) > 60) clockOffset = sample;
@@ -1131,13 +1144,16 @@ function predictApply(p, b, snap, live) {
 function reconcile(s, me) {
   if (!me) { pred = null; pending = []; return; }
   while (pending.length && pending[0].s <= me.seq) pending.shift();
-  const hadPred = !!pred, oldX = hadPred ? pred.x + corrX : 0, oldY = hadPred ? pred.y + corrY : 0;
+  const hadPred = !!pred, oldX = hadPred ? pred.x : 0, oldY = hadPred ? pred.y : 0;
   pred = Object.assign({}, me, { input: { left: false, right: false, down: false, jumpHeld: false } });
   for (const i of pending) predictApply(pred, i.b, s, false);
   if (hadPred) {
-    corrX = oldX - pred.x; corrY = oldY - pred.y;
-    if (corrX * corrX + corrY * corrY > 96 * 96) corrX = corrY = 0; // respawn / big knockback: snap
-  }
+    // keep what's on screen where it was and ease any difference out over a few frames
+    const dx = pred.x - oldX, dy = pred.y - oldY;
+    prevPX += dx; prevPY += dy; corrX -= dx; corrY -= dy;
+    net.lastCorr = Math.hypot(dx, dy);
+    if (corrX * corrX + corrY * corrY > 96 * 96) { corrX = corrY = 0; prevPX = pred.x; prevPY = pred.y; } // respawn: snap
+  } else { prevPX = pred.x; prevPY = pred.y; corrX = corrY = 0; }
 }
 
 // ---- interpolation of the world ~100 ms in the past ----
@@ -1154,14 +1170,22 @@ function sampleWorld(rt, now) {
   if (!snaps.length) return null;
   let ai = -1;
   for (let i = snaps.length - 1; i >= 0; i--) if (snaps[i].k <= rt) { ai = i; break; }
-  let a, b, t = 0;
+  let a, b, t = 0, ext = 0;
   if (ai < 0) { a = b = snaps[0]; }
   else { a = snaps[ai]; b = snaps[ai + 1] || a; t = b.k > a.k ? clamp((rt - a.k) / (b.k - a.k), 0, 1) : 0; }
+  if (a === b && ai >= 0 && rt > a.k) { ext = Math.min(rt - a.k, 8) / 120; net.underrun = true; }
 
   const pB = new Map(b.players.map(p => [p.id, p]));
   const players = [];
-  for (const pa of a.players) if (pa.id !== myPid) players.push(lerpPlayer(pa, pB.get(pa.id), t));
-  if (pred) players.push(Object.assign({}, pred, { x: pred.x + corrX, y: pred.y + corrY }));
+  for (const pa of a.players) {
+    if (pa.id === myPid) continue;
+    const o = lerpPlayer(pa, pB.get(pa.id), t);
+    players.push(ext && o.alive && o.frozen <= 0 ? Object.assign({}, o, { x: o.x + o.vx * ext, y: o.y + Math.min(o.vy, 400) * ext }) : o);
+  }
+  if (pred) players.push(Object.assign({}, pred, {
+    x: prevPX + (pred.x - prevPX) * renderAlpha + corrX,
+    y: prevPY + (pred.y - prevPY) * renderAlpha + corrY,
+  }));
   players.sort((p, q) => p.id - q.id);
 
   const bB = new Map(b.bullets.map(x => [x.id, x]));
@@ -1196,11 +1220,14 @@ function drawGameNotices(snap) {
 }
 
 function renderGame(now) {
-  const rt = now * TPMS + clockOffset - INTERP;
+  interpMs += (interpTarget - interpMs) * 0.02;
+  const rt = now * TPMS + clockOffset - interpMs * TPMS;
+  net.underrun = false;
   while (evQueue.length && evQueue[0].k <= rt) applyEvent(evQueue.shift());
   if (evQueue.length > 600) evQueue.splice(0, evQueue.length - 600);
   const w = sampleWorld(rt, now);
   if (!w) return;
+  window.__w = w;
   const snap = newest, map = MAPS[snap.mapIdx];
 
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
@@ -1244,6 +1271,18 @@ function renderGame(now) {
     txt(isHost() ? 'ENTER / SPACE: NEXT ROUND      ESC: MAP SELECT' : `Đợi ${infoFor(lobby.host).name} (chủ phòng) bắt đầu vòng tiếp...`, W / 2, H / 2 + 80, 16, '#dddddd');
   }
   drawGameNotices(snap);
+  if (net.underrun) net.underruns++;
+  if (showDebug) drawDebug();
+}
+
+function drawDebug() {
+  const lines = [
+    `FPS ${net.fps}   ping ${ping}ms   ${socket.io.engine && socket.io.engine.transport ? socket.io.engine.transport.name : '?'}`,
+    `server ${net.tickRate.toFixed(0)} tick/s   snapshot jitter avg ${jitAvg.toFixed(0)} / peak ${jitPeak.toFixed(0)}ms`,
+    `buffer ${interpMs.toFixed(0)}ms   underruns ${net.underruns}   last correction ${(net.lastCorr || 0).toFixed(1)}px   pending ${pending.length}`,
+  ];
+  ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(10, H - 96, 560, 66);
+  lines.forEach((l, i) => txt(l, 18, H - 76 + i * 18, 12, net.tickRate < 110 ? '#ffb070' : '#9dffb0', 'left'));
 }
 
 // =====================================================================
@@ -1276,6 +1315,7 @@ addEventListener('keydown', e => {
     else if (isStart(e.code)) socket.emit('startMatch');
     return;
   }
+  if (e.code === 'F3') { e.preventDefault(); showDebug = !showDebug; return; }
   if (e.code === 'Escape') { socket.emit('toMenu'); return; }
   if (curState === 'ROUND_OVER' && isStart(e.code)) { socket.emit('nextRound'); return; }
   if (K_JUMP.has(e.code)) pend.jump = true;
@@ -1317,25 +1357,32 @@ function frame(now) {
   time += dt;
   toastT = Math.max(0, toastT - dt);
 
+  net.frames++;
+  if (now - net.fpsT > 1000) { net.fps = Math.round(net.frames * 1000 / (now - net.fpsT)); net.frames = 0; net.fpsT = now; }
+
   stepAcc = Math.min(stepAcc + dt, 0.1);
   if (joined && pred && newest && curState !== 'MENU') {
-    const bits = [];
-    let first = 0;
     while (stepAcc >= STEP) {
       stepAcc -= STEP;
       const b = sampleBits();
       seq++;
-      if (!bits.length) first = seq;
-      bits.push(b);
+      if (!outBits.length) outFirst = seq;
+      outBits.push(b);
       pending.push({ s: seq, b });
+      prevPX = pred.x; prevPY = pred.y;
       predictApply(pred, b, newest, true);
     }
-    if (bits.length) socket.emit('in', [first, ...bits]);
+    if (outBits.length >= 2 || (outBits.length && now - net.sendT > 20)) {
+      socket.emit('in', [outFirst, ...outBits]);
+      outBits = []; net.sendT = now;
+    }
     if (pending.length > 240) pending.splice(0, pending.length - 240);
   } else {
     stepAcc %= STEP;
+    outBits = [];
     pend.jump = pend.ud = pend.uu = false;
   }
+  renderAlpha = stepAcc / STEP;
   const k = Math.exp(-dt * 14);
   corrX *= k; corrY *= k;
   updateParticles(dt);

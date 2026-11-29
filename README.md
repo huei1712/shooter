@@ -41,8 +41,14 @@ Mở `http://localhost:3000`, bấm **Tạo phòng**, gửi mã 4 ký tự (ho�
 - **Server chạy đúng từng phím một bước**: mỗi input là đúng một bước mô phỏng,
   server không tự đoán hay bỏ bước khi mạng chập chờn, nên vị trí trên server
   luôn khớp với máy bạn (không bị kéo giật lại).
-- **Nội suy**: người chơi khác được vẽ trễ ~100 ms giữa 2 snapshot nên chuyển
-  động mượt dù mạng chập chờn.
+- **Vẽ mượt trên mọi màn hình**: nhân vật của bạn được vẽ nội suy giữa các bước
+  vật lý 120 Hz, nên màn 144 Hz / 165 Hz không bị khựng.
+- **Bộ đệm tự điều chỉnh**: người chơi khác được vẽ trễ 70-260 ms tuỳ độ chập
+  chờn đo được; server cũng có bộ đệm phím riêng cho từng người nên ai mạng
+  giật thì người khác vẫn thấy họ chạy đều.
+- **Chẩn đoán**: bấm `F3` trong trận để xem FPS, ping, loại kết nối, tick/s của
+  server, độ chập chờn, bộ đệm. Trang `/stats` cho biết server có bị thiếu CPU
+  không (log Render cũng in dòng `[perf]` khi server bị nghẽn).
 - **Gói tin gọn**: input 1 byte / bước, snapshot dạng mảng ~30 lần/giây
   (khoảng 20-25 KB/s mỗi người khi 4 người đánh nhau), chỉ dùng WebSocket.
 - **Server gần người chơi**: `render.yaml` đặt region `singapore` (gần Việt Nam
