@@ -1536,7 +1536,7 @@ function sampleWorld(rt, now) {
     else bullets.push(ba);
   }
   // your own shots: newest state, extrapolated to "now" so they leave your gun without delay
-  const ex = Math.min(0.05, (now - newest.at) / 1000);
+  const ex = clamp((now - newest.at) / 1000, 0, 0.05);
   for (const bn of newest.bullets) if (bn.owner === myPid) bullets.push(Object.assign({}, bn, { x: bn.x + bn.vx * ex, y: bn.y + bn.vy * ex }));
 
   const hB = new Map(b.shields.map(x => [x.id, x]));
@@ -1589,9 +1589,11 @@ function renderGame(now) {
   ctx.restore();
   drawHUD(w.players, snap);
 
-  const el = (now - snap.at) / 1000;
-  const countdown = Math.max(0, snap.countdown - el);
-  const bannerT = snap.countdown > 0 ? 0 : Math.max(0, snap.bannerT - el);
+  // `now` is the frame's start time and a snapshot can land after it, so the elapsed time can
+  // come out slightly negative; that used to flash the GET READY panel for one frame mid-match.
+  const el = Math.max(0, (now - snap.at) / 1000);
+  const countdown = snap.countdown > 0 ? Math.max(0, snap.countdown - el) : 0;
+  const bannerT = snap.countdown > 0 || snap.bannerT <= 0 ? 0 : Math.max(0, snap.bannerT - el);
   drawKillFeed();
   if (countdown > 0 && snap.state === 'PLAYING') {
     const n = Math.ceil(countdown), f = countdown - Math.floor(countdown);
