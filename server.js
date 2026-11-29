@@ -7,7 +7,8 @@ const PB = require('./shared/game.js');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: '*' }, perMessageDeflate: false });
+// Short heartbeat so a dead connection is noticed in ~10 s instead of ~45 s.
+const io = new Server(server, { cors: { origin: '*' }, perMessageDeflate: false, pingInterval: 5000, pingTimeout: 5000 });
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/shared', express.static(path.join(__dirname, 'shared')));
@@ -62,7 +63,7 @@ function ensureHost(room) {
 function lobbyPayload(room) {
   return {
     code: room.code, state: room.game.state, mapIdx: room.game.mapIdx, host: room.host,
-    slots: slotsOf(room).map(s => ({ pid: s.pid, name: s.name, colorIdx: s.colorIdx, acc: s.acc, util: s.util, wins: s.wins || 0, off: !!s.offlineAt })),
+    slots: slotsOf(room).map(s => ({ pid: s.pid, name: s.name, colorIdx: s.colorIdx, acc: s.acc, util: s.util, wins: s.wins || 0, kills: s.kills || 0, off: !!s.offlineAt })),
   };
 }
 const emitLobby = room => io.to(room.code).emit('lobby', lobbyPayload(room));
@@ -78,7 +79,7 @@ function newSlot(room, socket, data) {
     name: sanitizeName(data.name), colorIdx: freeColor(room, data.colorIdx),
     acc: PB.ACCESSORIES.includes(data.acc) ? data.acc : 'none',
     util: PB.UTIL_KEYS.includes(data.util) ? data.util : 'shield',
-    wins: 0, queue: [], lastRecvSeq: 0, starve: 0, offlineAt: 0, buffering: true, target: BUF_START, calm: 0,
+    wins: 0, kills: 0, queue: [], lastRecvSeq: 0, starve: 0, offlineAt: 0, buffering: true, target: BUF_START, calm: 0,
   };
   room.slots[slot.pid] = slot;
   return slot;
@@ -119,8 +120,17 @@ io.on('connection', socket => {
     if (!room) return socket.emit('joinError', 'Không tìm thấy phòng "' + code + '".');
     // Rejoining after a drop / reload: take back your old slot and character.
     const token = typeof data.token === 'string' ? data.token : '';
-    const old = token && slotsOf(room).find(s => s.token === token && (s.offlineAt || !io.sockets.sockets.get(s.sid)));
+    // Same tab coming back (reload / reconnect): take its slot back even if the server hasn't
+    // noticed the old connection died yet - otherwise you'd get a second, spectating player.
+    const old = token && slotsOf(room).find(s => s.token === token);
     if (old) {
+      const prev = old.sid && old.sid !== socket.id && io.sockets.sockets.get(old.sid);
+      if (prev) {
+        prev.data.room = null; prev.data.pid = null;
+        prev.emit('kicked', 'Bạn đã vào phòng này ở một tab/kết nối khác.');
+        prev.leave(room.code);
+        prev.disconnect(true);
+      }
       old.sid = socket.id; old.offlineAt = 0; old.queue = []; old.starve = 0; old.lastRecvSeq = 0; old.buffering = true;
       const p = room.game.players.find(pl => pl.id === old.pid);
       if (p) p.seq = 0; // a reloaded page restarts its input sequence
@@ -139,6 +149,18 @@ io.on('connection', socket => {
     let i = c.slot.colorIdx;
     for (let k = 0; k < n; k++) { i = (i + step + n) % n; if (!taken.has(i)) break; }
     c.slot.colorIdx = i;
+    emitLobby(c.room);
+  });
+  socket.on('pickColor', idx => {
+    const c = ctx(socket); if (!c || c.room.game.state !== 'MENU') return;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= PB.COLORS.length) return;
+    if (slotsOf(c.room).some(s => s !== c.slot && s.colorIdx === idx)) return socket.emit('notice', 'Màu này đã có người chọn.');
+    c.slot.colorIdx = idx;
+    emitLobby(c.room);
+  });
+  socket.on('pickUtil', key => {
+    const c = ctx(socket); if (!c || c.room.game.state !== 'MENU' || !PB.UTIL_KEYS.includes(key)) return;
+    c.slot.util = key;
     emitLobby(c.room);
   });
   socket.on('setAcc', dir => {
@@ -171,6 +193,7 @@ io.on('connection', socket => {
     const on = onlineSlots(c.room);
     if (on.length < MIN_PLAYERS) return socket.emit('notice', 'Cần ít nhất ' + MIN_PLAYERS + ' người để bắt đầu.');
     for (const s of on) { s.queue.length = 0; s.starve = 0; }
+    for (const s of on) s.kills = 0;
     c.room.startMatch(on);
     emitLobby(c.room);
   });
@@ -279,8 +302,18 @@ function broadcast(room) {
 
 function stepRoom(room) {
   const g = room.game;
-  const before = g.state;
-  room.update(STEP, room.slots, room.take);
+  const before = g.state, kills = g.kills.length;
+  try {
+    room.update(STEP, room.slots, room.take);
+  } catch (err) { // never let one bad room take the whole server (and every match) down
+    console.error('[room ' + room.code + ']', err);
+    goMenu(room); emitLobby(room);
+    return;
+  }
+  if (g.kills.length !== kills) {
+    for (const k of g.kills.splice(0)) { const s = room.slots[k.by]; if (s && k.by !== k.victim) s.kills = (s.kills || 0) + 1; }
+    emitLobby(room);
+  }
   if (before !== g.state) emitLobby(room);
   if (g.state !== 'MENU' && g.tick % SNAP_EVERY === 0) broadcast(room);
 }
@@ -342,6 +375,8 @@ setInterval(() => {
     console.log('[perf]', JSON.stringify(st)); // shows up in the Render log when the instance is CPU-starved
   stats.underruns = 0; stats.maxLateMs = 0; stats.stalls = 0; stats.busyMs = 0; stats.since = Date.now();
 }, 60000);
+
+process.on('uncaughtException', err => console.error('[uncaught]', err));
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log('Pixel Brawl server listening on :' + PORT));

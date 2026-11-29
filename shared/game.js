@@ -75,6 +75,10 @@ const THEMES = {
   brick: { skyTop: '#231942', skyBot: '#f0866a', far: [86, 56, 110], near: [48, 32, 66], style: 'brick', fill: [150, 72, 56], mortar: [70, 44, 40], top: [190, 170, 150], plat: [130, 130, 140], clouds: 0, stars: 60, sun: '#ffc27a', sunY: 0.62, deco: 'city', dust: '#c9b8a8' },
   sky:   { skyTop: '#2f7ef7', skyBot: '#e3f5ff', far: [190, 215, 245], near: [235, 245, 255], style: 'rock', fill: [132, 112, 96], top: [110, 200, 80], plat: [170, 120, 70], clouds: 10, stars: 0, sun: '#ffffff', sunY: 0.15, deco: 'cloudsea', dust: '#f0f0f0' },
   metal: { skyTop: '#05070d', skyBot: '#1d2538', far: [30, 38, 56], near: [20, 26, 40], style: 'metal', fill: [92, 102, 120], top: [230, 190, 40], plat: [120, 128, 140], clouds: 0, stars: 90, sun: null, moon: true, deco: 'factory', dust: '#8a93a6' },
+  snow:  { skyTop: '#7fa9d6', skyBot: '#e8f2ff', far: [168, 190, 218], near: [214, 228, 244], style: 'rock', fill: [112, 124, 148], top: [240, 248, 255], plat: [150, 168, 190], clouds: 4, stars: 0, sun: '#ffffff', sunY: 0.2, deco: 'snowpeaks', dust: '#ffffff', snow: 90 },
+  lava:  { skyTop: '#140404', skyBot: '#5a1608', far: [62, 22, 16], near: [34, 12, 10], style: 'rock', fill: [66, 52, 54], top: [255, 120, 40], plat: [96, 64, 52], clouds: 0, stars: 0, sun: null, deco: 'volcano', dust: '#ffb070', embers: 70 },
+  sand:  { skyTop: '#ef9a4c', skyBot: '#fde2ae', far: [222, 168, 108], near: [204, 150, 88], style: 'brick', fill: [206, 166, 106], mortar: [150, 112, 66], top: [236, 202, 142], plat: [168, 118, 68], clouds: 2, stars: 0, sun: '#fff3c0', sunY: 0.3, deco: 'dunes', dust: '#e8c890' },
+  neon:  { skyTop: '#07021a', skyBot: '#2c0a4c', far: [52, 20, 92], near: [26, 10, 52], style: 'metal', fill: [42, 32, 74], top: [255, 60, 200], plat: [84, 62, 146], clouds: 0, stars: 70, sun: null, deco: 'synth', dust: '#c080ff' },
 };
 
 // spawns = the original 3 (also used for respawns); extraSpawns only seat players 4+.
@@ -126,6 +130,53 @@ const MAPS = [
     spawns: [[3, 20], [36, 20], [20, 15]],
     extraSpawns: [[5, 6], [34, 6], [13, 17], [26, 17], [20, 8]],
     crates: [[20, 8], [5, 6], [34, 6], [20, 20], [13, 17], [26, 17]],
+  },
+  {
+    name: 'Frostbite', desc: 'Ice towers & snowy ledges', theme: 'snow', open: false,
+    rects: [
+      ['s', 0, 20, 40, 2], ['s', 0, 0, 1, 20], ['s', 39, 0, 1, 20],
+      ['s', 7, 12, 3, 8], ['s', 30, 12, 3, 8], ['s', 16, 17, 8, 3],
+      ['p', 2, 15, 5], ['p', 33, 15, 5], ['p', 11, 14, 5], ['p', 24, 14, 5],
+      ['p', 15, 10, 10], ['p', 3, 8, 6], ['p', 31, 8, 6], ['p', 17, 5, 6],
+    ],
+    spawns: [[4, 15], [35, 15], [20, 17]],
+    extraSpawns: [[8, 12], [31, 12], [13, 14], [26, 14], [20, 10]],
+    crates: [[20, 5], [5, 8], [34, 8], [20, 10], [13, 14], [26, 14]],
+  },
+  {
+    name: 'Lava Core', desc: 'Islands over lava - falling costs 25 HP', theme: 'lava', open: true,
+    rects: [
+      ['s', 2, 16, 8, 2], ['s', 30, 16, 8, 2], ['s', 15, 13, 10, 2],
+      ['p', 12, 19, 16], ['p', 1, 11, 5], ['p', 34, 11, 5],
+      ['p', 9, 8, 5], ['p', 26, 8, 5], ['p', 17, 5, 6],
+    ],
+    spawns: [[5, 16], [34, 16], [20, 13]],
+    extraSpawns: [[3, 11], [36, 11], [11, 8], [28, 8], [20, 5]],
+    crates: [[20, 5], [3, 11], [36, 11], [20, 19], [11, 8], [28, 8]],
+  },
+  {
+    name: 'Desert Temple', desc: 'Pyramid steps, open flanks', theme: 'sand', open: false,
+    rects: [
+      ['s', 0, 20, 40, 2], ['s', 0, 0, 1, 20], ['s', 39, 0, 1, 20],
+      ['s', 13, 18, 14, 2], ['s', 15, 16, 10, 2], ['s', 17, 14, 6, 2], ['s', 19, 12, 2, 2],
+      ['p', 2, 15, 6], ['p', 32, 15, 6], ['p', 5, 10, 6], ['p', 29, 10, 6],
+      ['p', 11, 7, 5], ['p', 24, 7, 5], ['p', 17, 4, 6],
+    ],
+    spawns: [[4, 15], [35, 15], [20, 12]],
+    extraSpawns: [[7, 10], [32, 10], [13, 7], [26, 7], [20, 4]],
+    crates: [[20, 4], [7, 10], [32, 10], [14, 18], [25, 18], [20, 12]],
+  },
+  {
+    name: 'Neon Arena', desc: 'Tight arena under a low roof', theme: 'neon', open: false,
+    rects: [
+      ['s', 0, 0, 40, 1], ['s', 0, 20, 40, 2], ['s', 0, 1, 1, 19], ['s', 39, 1, 1, 19],
+      ['s', 19, 13, 2, 7], ['s', 8, 14, 4, 1], ['s', 28, 14, 4, 1],
+      ['p', 13, 16, 5], ['p', 22, 16, 5], ['p', 3, 11, 6], ['p', 31, 11, 6],
+      ['p', 14, 10, 12], ['p', 7, 6, 6], ['p', 27, 6, 6], ['p', 17, 4, 6],
+    ],
+    spawns: [[4, 20], [35, 20], [20, 10]],
+    extraSpawns: [[10, 14], [30, 14], [5, 11], [34, 11], [20, 13]],
+    crates: [[20, 4], [9, 6], [30, 6], [15, 16], [24, 16], [20, 13]],
   },
 ];
 
@@ -427,6 +478,7 @@ function createGame() {
     crateTimer: 0, roundNum: 0, endTimer: 0, winner: null, roundStartCount: 0,
     shake: 0, time: 0, bannerT: 0, countdown: 0,
     events: [], // cosmetic fx since the last broadcast; the server flushes it
+    kills: [],  // {by, victim} since the server last read it
     _bid: 0, _cid: 0, _sid: 0,
   };
 
@@ -498,7 +550,7 @@ function createGame() {
   function onFall(p) {
     p.hp -= FALL_DAMAGE;
     text(clamp(p.x + PW / 2, 30, W - 30), H - 30, '-' + FALL_DAMAGE, '#ff5050', 20, -60, 1);
-    if (p.hp <= 0) { p.hp = 0; p.y = H - PH; killPlayer(p); return true; }
+    if (p.hp <= 0) { p.hp = 0; p.y = H - PH; killPlayer(p, true); return true; }
     respawn(p);
     return false;
   }
@@ -568,8 +620,9 @@ function createGame() {
 
   function dmgAt(g, dist) { return g.dmg + (g.minDmg - g.dmg) * clamp(dist / g.range, 0, 1); }
 
-  function hurt(p, dmg, nx, ny, kb) {
+  function hurt(p, dmg, nx, ny, kb, src, gun) {
     if (!p.alive || p.invuln > 0 || dmg <= 0) return;
+    if (src != null && src !== p.id) { p.lastBy = src; p.lastGun = gun; p.lastHitT = game.time; }
     p.hp = Math.max(0, p.hp - dmg);
     p.flash = 0.08;
     p.vx += nx * kb;
@@ -580,10 +633,13 @@ function createGame() {
     if (p.hp <= 0) killPlayer(p);
   }
 
-  function killPlayer(p) {
+  function killPlayer(p, fell) {
     p.alive = false; p.hp = 0;
     const cx = p.x + PW / 2, cy = clamp(p.y + PH / 2, 0, H - 10);
-    emit('kill', { x: cx, y: cy, color: p.color, dark: p.dark });
+    const recent = p.lastBy != null && game.time - p.lastHitT < 5;
+    const by = recent ? p.lastBy : null;
+    game.kills.push({ by, victim: p.id });
+    emit('kill', { x: cx, y: cy, color: p.color, dark: p.dark, v: p.id, by, g: recent ? p.lastGun : null, fell: !!fell });
     game.shake = Math.max(game.shake, 9);
   }
 
@@ -597,7 +653,7 @@ function createGame() {
       if (d > reach) continue;
       if (game.shields.some(s => inCircle(s, cx, cy) && !inCircle(s, b.x, b.y))) continue;
       const f = 1 - clamp(d / reach, 0, 1) * 0.6, n = d || 1;
-      hurt(p, base * f * (p.id === b.owner ? g.selfDmg : b.mult), dx / n, dy / n - 0.3, g.kb * f);
+      hurt(p, base * f * (p.id === b.owner ? g.selfDmg : b.mult), dx / n, dy / n - 0.3, g.kb * f, b.owner, b.gun);
     }
     emit('explode', { x: b.x, y: b.y, splash: g.splash });
     game.shake = Math.max(game.shake, 12);
@@ -673,7 +729,7 @@ function createGame() {
               break;
             }
             if (g.splash) { b.dead = true; explode(b); break; }
-            hurt(p, dmgAt(g, b.dist) * b.mult, b.vx / sp, b.vy / sp, g.kb);
+            hurt(p, dmgAt(g, b.dist) * b.mult, b.vx / sp, b.vy / sp, g.kb, b.owner, b.gun);
             if (g.pierce) { b.hit.add(p.id); if (!g.flame) sparks(b.x, b.y, '#ffffff', 8); }
             else { b.dead = true; sparks(b.x, b.y, '#ffffff', 5); break; }
           }

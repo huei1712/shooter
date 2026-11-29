@@ -13,6 +13,13 @@ npm start
 Mở `http://localhost:3000`, bấm **Tạo phòng**, gửi mã 4 ký tự (hoặc link
 `?room=MÃ`) cho bạn bè.
 
+## Map
+
+8 map: Classic, Towers, Sky Islands, Factory (bản gốc) và 4 map mới:
+**Frostbite** (tháp băng, tuyết rơi), **Lava Core** (đảo trên dung nham, rơi
+mất 25 HP), **Desert Temple** (kim tự tháp bậc thang), **Neon Arena** (đấu
+trường mái thấp kiểu synthwave).
+
 ## Luật phòng
 
 - Người tạo phòng là **chủ phòng**: chỉ chủ phòng được chọn map, bắt đầu trận,

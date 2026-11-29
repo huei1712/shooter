@@ -6,69 +6,75 @@
 <title>Pixel Brawl Online</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2307080d'/%3E%3Crect x='3' y='3' width='4' height='4' fill='%23ff4d5e'/%3E%3Crect x='9' y='9' width='4' height='4' fill='%234d9bff'/%3E%3C/svg%3E">
 <style>
-  html, body { margin: 0; height: 100%; background: #07080d; overflow: hidden; font-family: "Courier New", monospace; }
+  :root { --bg: #07080d; --card: rgba(13, 15, 27, 0.82); --line: rgba(255, 255, 255, 0.1); --text: #e6e9f2; --muted: #8890a4; --gold: #ffd84a; --blue: #4d9bff; --green: #4dff88; --red: #ff6a6a; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; font-family: "Courier New", monospace; color: var(--text); }
   body { display: flex; align-items: center; justify-content: center; }
   canvas { display: block; width: min(100vw, calc(100vh * 1280 / 704)); height: auto; background: #000; }
-  #joinOverlay {
-    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-    background: radial-gradient(ellipse at center, rgba(26,31,51,0.94) 0%, rgba(5,6,12,0.97) 100%); z-index: 20;
-  }
-  #joinBox { text-align: center; color: #e6e9f2; padding: 16px; }
-  #joinBox h1 { font-size: 44px; margin: 0 0 4px; color: #fff; text-shadow: -3px 3px 0 #ff4d5e, 3px 3px 0 #4d9bff, 0 5px 0 #4dff88; }
-  #joinBox p { color: #9aa0ac; margin: 6px 0 22px; }
-  #joinBox input {
-    font-family: inherit; font-size: 18px; padding: 10px 14px; width: 260px; text-align: center;
-    background: #11131c; border: 2px solid #3a3f52; color: #fff; border-radius: 4px; outline: none;
-  }
-  #joinBox input:focus { border-color: #4d9bff; }
-  #joinBox button.main {
-    font-family: inherit; font-size: 17px; padding: 10px 22px; cursor: pointer;
-    background: #4d9bff; border: none; color: #06101f; border-radius: 4px; font-weight: bold;
-  }
-  #joinBox button.main:hover { background: #7fb8ff; }
-  .tabs { display: inline-flex; margin: 18px 0 16px; }
-  .tabs button {
-    font-family: inherit; font-size: 14px; padding: 8px 18px; cursor: pointer;
-    background: #11131c; border: 2px solid #3a3f52; color: #9aa0ac;
-  }
-  .tabs button.active { background: #ffd84a; color: #1a1400; border-color: #ffd84a; font-weight: bold; }
-  .tabs button:first-child { border-radius: 4px 0 0 4px; }
-  .tabs button:last-child { border-radius: 0 4px 4px 0; }
+
+  #joinOverlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 20;
+    background: radial-gradient(ellipse at center, rgba(5, 6, 14, 0.25) 0%, rgba(5, 6, 14, 0.75) 100%); }
+  #joinBox { width: min(440px, calc(100vw - 32px)); box-sizing: border-box; padding: 30px 30px 22px; text-align: center;
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  #joinBox h1 { font-size: 46px; line-height: 1; margin: 0; color: #fff; letter-spacing: 1px;
+    text-shadow: -3px 3px 0 #ff4d5e, 3px 3px 0 #4d9bff, 0 6px 0 #4dff88; }
+  .sub { color: var(--muted); font-size: 13px; margin: 14px 0 22px; letter-spacing: 2px; }
+  label { display: block; text-align: left; font-size: 11px; color: var(--muted); letter-spacing: 1.5px; margin: 0 0 6px 2px; }
+  input { font-family: inherit; font-size: 18px; font-weight: bold; padding: 12px 14px; width: 100%; box-sizing: border-box;
+    background: rgba(0, 0, 0, 0.35); border: 2px solid rgba(255, 255, 255, 0.12); color: #fff; border-radius: 10px; outline: none; transition: border-color .15s; }
+  input:focus { border-color: var(--blue); }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 20px 0 16px; padding: 5px; background: rgba(0, 0, 0, 0.35); border-radius: 12px; }
+  .tabs button { font-family: inherit; font-size: 13px; font-weight: bold; padding: 10px; cursor: pointer; border: none; border-radius: 8px;
+    background: transparent; color: var(--muted); letter-spacing: 1px; transition: background .15s, color .15s; }
+  .tabs button.active { background: var(--gold); color: #1a1400; }
   .pane { display: none; }
   .pane.active { display: block; }
-  .pane .sub { font-size: 13px; color: #8890a4; margin: 0 0 14px; }
-  #codeInput { text-transform: uppercase; letter-spacing: 6px; width: 130px !important; margin-right: 8px; }
-  #joinErr { color: #ff6a6a; min-height: 20px; margin-top: 12px; font-size: 13px; }
-  .hint { font-size: 12px; color: #6a7186; margin-top: 16px; line-height: 1.7; }
-  #connStatus {
-    position: fixed; top: 8px; right: 10px; font-size: 12px; color: #cfd6e6; z-index: 30;
-    background: rgba(0,0,0,0.7); padding: 4px 10px; border-radius: 3px; display: none;
-  }
+  .hint { font-size: 12px; color: var(--muted); margin: 0 0 12px; }
+  .row { display: flex; gap: 8px; }
+  #codeInput { text-transform: uppercase; letter-spacing: 10px; text-align: center; font-size: 24px; }
+  button.main { font-family: inherit; font-size: 16px; font-weight: bold; padding: 13px 20px; width: 100%; cursor: pointer; border: none; border-radius: 10px;
+    background: var(--green); color: #06210f; letter-spacing: 1px; box-shadow: 0 4px 0 #1f9a4c; transition: transform .08s, box-shadow .08s, filter .15s; }
+  button.main:hover { filter: brightness(1.1); }
+  button.main:active { transform: translateY(3px); box-shadow: 0 1px 0 #1f9a4c; }
+  .row button.main { width: auto; white-space: nowrap; }
+  #joinErr { color: var(--red); min-height: 18px; margin-top: 12px; font-size: 13px; }
+  .keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px; margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .keys span { white-space: nowrap; }
+  kbd { display: inline-block; min-width: 14px; padding: 2px 6px; margin-right: 3px; border-radius: 5px; background: #e8ecf4; color: #12141f;
+    font-family: inherit; font-weight: bold; font-size: 11px; box-shadow: 0 2px 0 #8a91a6; }
+  #connStatus { position: fixed; top: 10px; right: 12px; font-size: 12px; color: var(--text); z-index: 30;
+    background: rgba(0, 0, 0, 0.75); padding: 5px 12px; border-radius: 8px; display: none; }
 </style>
 </head>
 <body>
 <div id="connStatus"></div>
 <div id="joinOverlay">
   <div id="joinBox">
-    <h1>PIXEL BRAWL</h1>
-    <p>ONLINE PLATFORM SHOOTER &middot; 2-8 NGƯỜI</p>
-    <input id="nameInput" maxlength="14" placeholder="Tên của bạn" autocomplete="off">
-    <div><div class="tabs">
+    <h1>PIXEL<br>BRAWL</h1>
+    <div class="sub">ONLINE · 2-8 NGƯỜI · 8 MAP</div>
+    <label for="nameInput">TÊN CỦA BẠN</label>
+    <input id="nameInput" maxlength="14" placeholder="Nhập tên..." autocomplete="off">
+    <div class="tabs">
       <button id="tabCreate" class="active">TẠO PHÒNG</button>
       <button id="tabJoin">VÀO PHÒNG</button>
-    </div></div>
+    </div>
     <div id="paneCreate" class="pane active">
-      <div class="sub">Tạo phòng riêng rồi gửi mã / link cho bạn bè.</div>
-      <button class="main" id="createBtn">TẠO PHÒNG MỚI</button>
+      <div class="hint">Tạo phòng riêng rồi gửi mã / link cho bạn bè.</div>
+      <button class="main" id="createBtn">TẠO PHÒNG MỚI ▶</button>
     </div>
     <div id="paneJoin" class="pane">
-      <div class="sub">Nhập mã 4 ký tự bạn bè gửi cho bạn.</div>
-      <input id="codeInput" maxlength="4" placeholder="MÃ" autocomplete="off"><button class="main" id="joinBtn">VÀO</button>
+      <div class="hint">Nhập mã 4 ký tự bạn bè gửi cho bạn.</div>
+      <div class="row">
+        <input id="codeInput" maxlength="4" placeholder="····" autocomplete="off">
+        <button class="main" id="joinBtn">VÀO ▶</button>
+      </div>
     </div>
     <div id="joinErr"></div>
-    <div class="hint">
-      A/D di chuyển &middot; W nhảy (2 lần) &middot; giữ S bắn (tự ngắm) &middot; chạm F kỹ năng &middot; giữ F 2s nạp đạn<br>
-      Chọn màu &amp; phụ kiện nhân vật ở phòng chờ.
+    <div class="keys">
+      <span><kbd>A</kbd><kbd>D</kbd> chạy</span>
+      <span><kbd>W</kbd> nhảy ×2</span>
+      <span><kbd>S</kbd> bắn (tự ngắm)</span>
+      <span><kbd>F</kbd> kỹ năng / giữ nạp đạn</span>
     </div>
   </div>
 </div>
