@@ -376,6 +376,12 @@ function applyEvent(ev, dx = 0, dy = 0) {
     case 'sparks': sparks(ev.x, ev.y, ev.col, ev.n); break;
     case 'puff': puff(ev.x, ev.y, ev.color); break;
     case 'mote': addP({ x: ev.x, y: ev.y, vy: rand(-80, -40), life: rand(0.3, 0.6), size: 3, color: '#ff5a5a', shrink: true }); break;
+    case 'heal': addP({ type: 'text', x: ev.x, y: ev.y, vy: -45, life: 0.6, text: '+', color: '#6dff8a', size: 14 }); break;
+    case 'dash': addP({ type: 'ghost', x: ev.x, y: ev.y, life: 0.22, color: '#9dfcff' }); break;
+    case 'jet':
+      addP({ x: ev.x + rand(-4, 4), y: ev.y, vx: rand(-30, 30), vy: rand(160, 260), life: rand(0.15, 0.3), size: rand(3, 5), color: Math.random() < 0.5 ? '#ffb347' : '#ff6a20', shrink: true });
+      if (Math.random() < 0.3) addP({ type: 'smoke', x: ev.x, y: ev.y + 6, vx: rand(-20, 20), vy: rand(40, 80), size: rand(3, 5), life: rand(0.3, 0.5), color: '#999' });
+      break;
     case 'text': addP({ type: 'text', x: ev.x, y: ev.y, vy: ev.vy, life: ev.life, text: ev.s, color: ev.color, size: ev.size }); break;
     case 'ring': addP({ type: 'ring', x: ev.x, y: ev.y, r0: ev.r0, r1: ev.r1, life: ev.life, color: ev.color }); break;
     case 'fire': {
@@ -536,7 +542,10 @@ function drawPlayer(p, idx, info, isMe) {
     ctx.globalAlpha = 1;
   }
   const blink = p.invuln > 0 && p.invuln < 1 && Math.floor(time * 20) % 2 === 0;
-  ctx.globalAlpha = blink ? 0.4 : 1;
+  const cloaked = p.util === 'cloak' && p.utilT > 0;
+  // cloaked: you see yourself ghosted, everyone else only sees a faint shimmer
+  const bodyA = cloaked ? (isMe ? 0.4 : 0.06 + 0.05 * Math.abs(Math.sin(time * 5))) : 1;
+  ctx.globalAlpha = (blink ? 0.4 : 1) * bodyA;
   const white = p.flash > 0;
   const air = !p.onGround, moving = Math.abs(p.vx) > 30 && !air;
   const bob = air ? 0 : moving ? (Math.abs(Math.sin(p.runPhase)) > 0.7 ? 1 : 0) : (Math.sin(time * 3 + idx * 2) > 0.3 ? 1 : 0);
@@ -592,6 +601,14 @@ function drawPlayer(p, idx, info, isMe) {
     }
     ctx.globalAlpha = 0.12; ctx.fillStyle = UTILS.deflect.color;
     ctx.beginPath(); ctx.arc(cx, cy, 27, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+  }
+  if (cloaked && !isMe) return; // no gun glint, name or HP bar to give them away
+  if (p.util === 'heal' && p.utilT > 0) {
+    ctx.globalCompositeOperation = 'lighter';
+    const rg = ctx.createRadialGradient(cx, cy, 4, cx, cy, 30);
+    rg.addColorStop(0, 'rgba(90,255,140,0.3)'); rg.addColorStop(1, 'rgba(90,255,140,0)');
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(cx, cy, 30, 0, Math.PI * 2); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
   }
   if (p.util === 'strength' && p.utilT > 0) {
     ctx.globalCompositeOperation = 'lighter';
@@ -736,6 +753,10 @@ function drawParticles() {
         ctx.fillRect(q.x - s / 2, q.y - s / 2, s, s);
         break;
       }
+      case 'ghost': // dash afterimage
+        ctx.globalAlpha = t * 0.45; ctx.fillStyle = q.color;
+        ctx.fillRect(q.x + 2, q.y + 2, PW - 4, PH - 4);
+        break;
       case 'smoke':
         ctx.globalAlpha = t * 0.45; ctx.fillStyle = q.color;
         ctx.beginPath(); ctx.arc(q.x, q.y, q.size * (1 + (1 - t) * 1.5), 0, Math.PI * 2); ctx.fill();
@@ -935,7 +956,7 @@ function drawKillFeed() {
 function drawRoundOver(snap) {
   ctx.fillStyle = 'rgba(3,4,10,0.62)'; ctx.fillRect(0, 0, W, H);
   const rows = lobby.slots.slice().sort((a, b) => (b.wins - a.wins) || ((b.kills || 0) - (a.kills || 0)));
-  const pw = 580, ph = 184 + rows.length * 46, px = (W - pw) / 2, py = Math.max(16, (H - ph) / 2 - 10);
+  const pw = 580, ph = 206 + rows.length * 46, px = (W - pw) / 2, py = Math.max(16, (H - ph) / 2 - 10);
   panel(px, py, pw, ph);
   const wi = snap.winner != null ? infoFor(snap.winner) : null;
   if (wi) { drawCrown(W / 2 - 21, py + 18, 6); txt(`${wi.name} THẮNG!`, W / 2, py + 84, 34, wi.color); }
@@ -955,8 +976,14 @@ function drawRoundOver(snap) {
     txt('★ ' + (s.wins || 0), px + pw - 120, y + 26, 15, '#ffd84a');
     txt(String(s.kills || 0), px + pw - 46, y + 26, 15, '#ff9a9a');
   });
-  txt(isHost() ? 'ENTER / SPACE: VÒNG TIẾP     ESC: VỀ PHÒNG CHỜ' : `Đợi ${infoFor(lobby.host).name} (chủ phòng) bắt đầu vòng tiếp...`,
-    W / 2, py + ph - 16, 13, '#cfd6e6');
+  // the next round starts by itself: show when, so the GET READY never comes as a surprise
+  const left = Math.max(0, snap.nextIn - (performance.now() - snap.at) / 1000);
+  const by = py + ph - 44;
+  txt(`VÒNG TIẾP THEO SAU ${Math.ceil(left)}s`, W / 2, by, 14, '#ffffff');
+  bar(px + 140, by + 8, pw - 280, 5, 1 - left / 6, '#4dff88');
+  const skip = snap.canSkip || left <= 3;
+  txt(isHost() ? (skip ? 'ENTER: vào luôn     ESC: về phòng chờ' : 'ESC: về phòng chờ') : `chủ phòng: ${infoFor(lobby.host).name}`,
+    W / 2, py + ph - 12, 11, '#8890a4');
 }
 
 function drawReconnectBanner() {
@@ -969,18 +996,39 @@ function drawReconnectBanner() {
 
 function drawUtilIcon(type, x, y) {
   const u = UTILS[type];
-  if (type === 'shield') {
-    ctx.strokeStyle = u.color; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(x + 8, y + 8, 7, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = 'rgba(127,216,255,0.35)'; ctx.beginPath(); ctx.arc(x + 8, y + 8, 6, 0, Math.PI * 2); ctx.fill();
-  } else if (type === 'deflect') {
-    ctx.strokeStyle = u.color; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(x + 2, y + 14); ctx.lineTo(x + 8, y + 6); ctx.lineTo(x + 14, y + 14); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x + 8, y + 6); ctx.lineTo(x + 8, y + 1); ctx.stroke();
-    ctx.fillStyle = u.color; ctx.fillRect(x + 6, y, 5, 3);
-  } else {
-    ctx.fillStyle = u.color;
-    ctx.fillRect(x + 3, y + 6, 10, 4); ctx.fillRect(x + 1, y + 3, 3, 10); ctx.fillRect(x + 12, y + 3, 3, 10);
+  ctx.strokeStyle = u.color; ctx.fillStyle = u.color; ctx.lineWidth = 2;
+  switch (type) {
+    case 'shield':
+      ctx.beginPath(); ctx.arc(x + 8, y + 8, 7, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(127,216,255,0.35)'; ctx.beginPath(); ctx.arc(x + 8, y + 8, 6, 0, Math.PI * 2); ctx.fill();
+      break;
+    case 'deflect':
+      ctx.beginPath(); ctx.moveTo(x + 2, y + 14); ctx.lineTo(x + 8, y + 6); ctx.lineTo(x + 14, y + 14); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + 8, y + 6); ctx.lineTo(x + 8, y + 1); ctx.stroke();
+      ctx.fillRect(x + 6, y, 5, 3);
+      break;
+    case 'strength':
+      ctx.fillRect(x + 3, y + 6, 10, 4); ctx.fillRect(x + 1, y + 3, 3, 10); ctx.fillRect(x + 12, y + 3, 3, 10);
+      break;
+    case 'dash': // speed arrow with motion lines
+      ctx.beginPath(); ctx.moveTo(x + 8, y + 2); ctx.lineTo(x + 15, y + 8); ctx.lineTo(x + 8, y + 14); ctx.closePath(); ctx.fill();
+      ctx.fillRect(x + 1, y + 5, 7, 2); ctx.fillRect(x + 3, y + 9, 5, 2); ctx.fillRect(x, y + 12, 4, 1);
+      break;
+    case 'heal': // plus
+      ctx.fillRect(x + 6, y + 1, 4, 14); ctx.fillRect(x + 1, y + 6, 14, 4);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 7, y + 2, 1, 4);
+      break;
+    case 'cloak': // half-hidden eye
+      ctx.beginPath(); ctx.ellipse(x + 8, y + 8, 7, 4.5, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x + 8, y + 8, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x + 1, y + 15); ctx.lineTo(x + 15, y + 1); ctx.stroke();
+      break;
+    case 'jetpack': // pack + flame
+      ctx.fillStyle = '#8a8f9c'; ctx.fillRect(x + 4, y + 1, 8, 9);
+      ctx.fillStyle = '#5b5f6a'; ctx.fillRect(x + 4, y + 1, 2, 9);
+      ctx.fillStyle = u.color; ctx.fillRect(x + 5, y + 10, 6, 3);
+      ctx.fillStyle = '#ffe680'; ctx.fillRect(x + 7, y + 13, 2, 3);
+      break;
   }
 }
 
@@ -1115,20 +1163,22 @@ function renderLobby() {
     arrowBtn(cx + 368, cy + 278, 1, () => socket.emit('setAcc', 1));
     txt(ACC_NAMES[me.acc], cx + 302, cy + 283, 13, '#ffffff');
 
-    txt('KỸ NĂNG', cx + 20, cy + 346, 12, '#8890a4', 'left');
+    txt('KỸ NĂNG', cx + 20, cy + 326, 12, '#8890a4', 'left');
+    let hoverDesc = '';
     UTIL_KEYS.forEach((k, i) => {
-      const u = UTILS[k], bx = cx + 20 + i * 122, by = cy + 356, bw = 114, bh = 92, sel = me.util === k;
+      const u = UTILS[k], bw = 86, bh = 64, bx = cx + 18 + (i % 4) * (bw + 7), by = cy + 334 + Math.floor(i / 4) * (bh + 6), sel = me.util === k;
       const hov = !sel && inRect({ x: bx, y: by, w: bw, h: bh }, mouse.x, mouse.y);
-      rr(bx, by, bw, bh, 9);
+      if (hov) hoverDesc = u.name + ': ' + u.desc;
+      rr(bx, by, bw, bh, 8);
       ctx.fillStyle = sel ? hexA(u.color, 0.18) : hov ? 'rgba(255,255,255,0.09)' : 'rgba(255,255,255,0.04)'; ctx.fill();
       ctx.strokeStyle = sel ? u.color : 'rgba(255,255,255,0.1)'; ctx.lineWidth = sel ? 2 : 1; ctx.stroke();
-      ctx.save(); ctx.translate(bx + bw / 2 - 16, by + 12); ctx.scale(2, 2); drawUtilIcon(k, 0, 0); ctx.restore();
-      txt(u.name.toUpperCase(), bx + bw / 2, by + 62, 13, sel ? u.color : '#cfd6e6');
-      txt(`${u.dur}s · hồi ${u.cd}s`, bx + bw / 2, by + 80, 10, '#8890a4');
+      ctx.save(); ctx.translate(bx + bw / 2 - 12, by + 7); ctx.scale(1.5, 1.5); drawUtilIcon(k, 0, 0); ctx.restore();
+      txt(u.name.toUpperCase(), bx + bw / 2, by + 44, 11, sel ? u.color : '#cfd6e6');
+      txt(`${u.dur}s · hồi ${u.cd}s`, bx + bw / 2, by + 57, 9, '#8890a4');
       if (!sel) addBtn(bx, by, bw, bh, () => socket.emit('pickUtil', k));
     });
-    txt(UTILS[me.util].desc, cx + cw / 2, cy + 470, 11, '#9aa0ac');
-    txt('Q/E màu  ·  Z/X phụ kiện  ·  F kỹ năng', cx + cw / 2, cy + 490, 10, '#5a6176');
+    txt(hoverDesc || UTILS[me.util].name + ': ' + UTILS[me.util].desc, cx + cw / 2, cy + 480, 10, hoverDesc ? '#ffffff' : '#9aa0ac');
+    txt('Q/E màu  ·  Z/X phụ kiện  ·  F kỹ năng', cx + cw / 2, cy + 494, 10, '#5a6176');
   }
 
   // ---- map ----
@@ -1370,7 +1420,7 @@ socket.on('s', d => {
   if (d.s === 'MENU') { if (curState !== 'MENU') resetWorld(); curState = 'MENU'; return; }
   curState = d.s;
   const s = {
-    k: d.k, state: d.s, mapIdx: d.m, roundNum: d.rn, winner: d.w, countdown: d.cd, bannerT: d.bn, shake: d.sh,
+    k: d.k, state: d.s, mapIdx: d.m, roundNum: d.rn, winner: d.w, countdown: d.cd, bannerT: d.bn, shake: d.sh, nextIn: d.nx || 0, canSkip: !!d.sk,
     players: d.p.map(PBW.decPlayer), bullets: d.b.map(PBW.decBullet), crates: d.c.map(PBW.decCrate), shields: d.h.map(PBW.decShield), at: now,
   };
   if (lastSnapAt) {
@@ -1394,7 +1444,16 @@ socket.on('s', d => {
     if (me && ev.pr && ev.pid === myPid) continue; // dust / jumps / muzzle flash already shown by prediction
     evQueue.push(ev);
   }
-  reconcile(s, me);
+  if (!me) { pred = null; pending = []; } // spectating
+});
+// Our own exact state follows every snapshot; prediction is reconciled against it.
+socket.on('me', a => {
+  if (!joined || !newest) return;
+  const me = PBW.decPlayer(a);
+  const i = newest.players.findIndex(p => p.id === me.id);
+  if (i < 0) return;
+  newest.players[i] = me;
+  reconcile(newest, me);
 });
 
 function measurePing() {
@@ -1411,8 +1470,9 @@ function localEmit(type, data) { data.t = type; applyEvent(data); }
 const envLive = { map: null, players: null, emit: localEmit, onFall: () => false,
   fire: (p, ang) => { if (!GUNS[p.gun].flame) localEmit('fire', PBW.fireFx(p, ang)); PBW.fireCore(p, ang); } };
 const envReplay = { map: null, players: null, emit: null, onFall: () => false, fire: PBW.fireCore };
+const tapLive = p => PBW.tapUtility(p, localEmit), tapReplay = p => PBW.tapUtility(p, null);
 function predictApply(p, b, snap, live) {
-  PBW.applyInputBits(p, b, snap.state, snap.countdown, null);
+  PBW.applyInputBits(p, b, snap.state, snap.countdown, live ? tapLive : tapReplay);
   if (snap.countdown > 0) return;
   const env = live ? envLive : envReplay;
   env.map = MAPS[snap.mapIdx]; env.players = snap.players;
@@ -1599,7 +1659,7 @@ addEventListener('keydown', e => {
   }
   if (e.code === 'F3') { e.preventDefault(); showDebug = !showDebug; return; }
   if (e.code === 'Escape') { socket.emit('toMenu'); return; }
-  if (curState === 'ROUND_OVER' && isStart(e.code)) { socket.emit('nextRound'); return; }
+  if (curState === 'ROUND_OVER' && (e.code === 'Enter' || e.code === 'NumpadEnter')) { socket.emit('nextRound'); return; }
   if (K_JUMP.has(e.code)) pend.jump = true;
   if (K_UTIL.has(e.code)) pend.ud = true;
 });

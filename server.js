@@ -17,6 +17,8 @@ app.get('/healthz', (req, res) => res.send('ok'));
 const STEP = PB.STEP;          // 120 Hz, same as the original game loop
 const SNAP_EVERY = 4;          // broadcast every 4 steps = 30 Hz
 const MIN_PLAYERS = 2;
+const SCOREBOARD_MIN_MS = 3000;  // the round result always stays up at least this long
+const AUTO_NEXT_MS = 6000;       // ...and the next round starts by itself after this
 const GRACE_MS = 15000;        // keep a dropped player's slot (and character) this long
 const STARVE_STEPS = 15;       // no input for 125 ms -> step the player with keys released
 const MAX_BACKLOG = 30;        // never let more than 250 ms of input pile up
@@ -199,12 +201,9 @@ io.on('connection', socket => {
   });
   socket.on('nextRound', () => {
     const c = ctx(socket); if (!c || c.room.game.state !== 'ROUND_OVER') return;
-    if (!c.isHost) return socket.emit('notice', 'Đợi chủ phòng bắt đầu vòng tiếp.');
-    const on = onlineSlots(c.room);
-    if (on.length < MIN_PLAYERS) { goMenu(c.room); emitLobby(c.room); return socket.emit('notice', 'Cần ít nhất ' + MIN_PLAYERS + ' người - đã về phòng chờ.'); }
-    for (const s of on) { s.queue.length = 0; s.starve = 0; }
-    c.room.startRound(on);
-    emitLobby(c.room);
+    if (!c.isHost) return;
+    if (Date.now() - c.room.roundOverAt < SCOREBOARD_MIN_MS) return; // a stray key press can't skip the result
+    nextRound(c.room);
   });
   socket.on('toMenu', () => {
     const c = ctx(socket); if (!c || c.room.game.state === 'MENU') return;
@@ -242,6 +241,14 @@ io.on('connection', socket => {
     emitLobby(c.room);
   });
 });
+
+function nextRound(room) {
+  const on = onlineSlots(room);
+  if (on.length < MIN_PLAYERS) { goMenu(room); emitLobby(room); return; }
+  for (const s of on) { s.queue.length = 0; s.starve = 0; }
+  room.startRound(on);
+  emitLobby(room);
+}
 
 function removeSlot(room, pid) {
   delete room.slots[pid];
@@ -293,11 +300,18 @@ function broadcast(room) {
   const g = room.game;
   io.to(room.code).emit('s', {
     k: g.tick, s: g.state, m: g.mapIdx, rn: g.roundNum, w: g.winner,
+    nx: g.state === 'ROUND_OVER' ? Math.max(0, AUTO_NEXT_MS - (Date.now() - room.roundOverAt)) / 1000 : 0,
+    sk: g.state === 'ROUND_OVER' && Date.now() - room.roundOverAt >= SCOREBOARD_MIN_MS ? 1 : 0,
     cd: Math.round(g.countdown * 1000) / 1000, bn: Math.round(g.bannerT * 1000) / 1000, sh: Math.round(g.shake * 10) / 10,
     p: g.players.map(PB.encPlayer), b: g.bullets.map(PB.encBullet),
     c: g.crates.map(PB.encCrate), h: g.shields.map(PB.encShield), e: g.events,
   });
   g.events = [];
+  for (const s of Object.values(room.slots)) {
+    if (!s.sid) continue;
+    const p = g.players.find(pl => pl.id === s.pid);
+    if (p) io.to(s.sid).emit('me', PB.encPlayer(p, true));
+  }
 }
 
 function stepRoom(room) {
@@ -314,7 +328,11 @@ function stepRoom(room) {
     for (const k of g.kills.splice(0)) { const s = room.slots[k.by]; if (s && k.by !== k.victim) s.kills = (s.kills || 0) + 1; }
     emitLobby(room);
   }
-  if (before !== g.state) emitLobby(room);
+  if (before !== g.state) {
+    if (g.state === 'ROUND_OVER') room.roundOverAt = Date.now();
+    emitLobby(room);
+  }
+  if (g.state === 'ROUND_OVER' && Date.now() - room.roundOverAt >= AUTO_NEXT_MS) nextRound(room);
   if (g.state !== 'MENU' && g.tick % SNAP_EVERY === 0) broadcast(room);
 }
 

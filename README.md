@@ -20,6 +20,18 @@ Mở `http://localhost:3000`, bấm **Tạo phòng**, gửi mã 4 ký tự (ho�
 mất 25 HP), **Desert Temple** (kim tự tháp bậc thang), **Neon Arena** (đấu
 trường mái thấp kiểu synthwave).
 
+## Kỹ năng (chọn 1 ở phòng chờ)
+
+| Kỹ năng | Tác dụng | Thời gian / hồi |
+|---|---|---|
+| Shield | vòm chỉ mình bạn vào được, dội đạn | 5s (+2s co lại) / 30s |
+| Deflect | phản đạn về người bắn (trừ đạn nổ) | 5s / 40s |
+| Strength | +50% sát thương | 20s / 60s |
+| Dash | lướt ngang cực nhanh, miễn sát thương khi lướt | 0.2s / 6s |
+| Heal | hồi 40 HP trong 4 giây | 4s / 35s |
+| Cloak | gần như vô hình, súng địch không tự ngắm được bạn; bắn là lộ | 5s / 35s |
+| Jetpack | giữ W để bay | 4s / 30s |
+
 ## Luật phòng
 
 - Người tạo phòng là **chủ phòng**: chỉ chủ phòng được chọn map, bắt đầu trận,
@@ -29,12 +41,14 @@ trường mái thấp kiểu synthwave).
 - Rớt mạng / lỡ reload trang: vào lại trong 15 giây là lấy lại đúng nhân vật
   (kể cả giữa trận).
 - Ai vào giữa trận sẽ xem, và được vào từ vòng sau.
+- Hết vòng: bảng điểm hiện ít nhất 3 giây, vòng sau tự bắt đầu sau 6 giây
+  (chủ phòng bấm `Enter` để vào sớm hơn).
 
 ## Điều khiển
 
 - Di chuyển `A`/`D` · Nhảy `W` (nhảy đôi) · Giữ `S` để bắn (tự ngắm)
 - Chạm `F` dùng kỹ năng · Giữ `F` 2 giây để nạp đạn
-- `Enter`/`Space` bắt đầu / vòng tiếp · `Esc` về phòng chờ
+- `Enter` bắt đầu / vòng tiếp · `Esc` về phòng chờ (chủ phòng)
 - Phím của P2 (mũi tên + `;`) và P3 (`IJKL` + `Shift`) bản gốc cũng dùng được.
 
 Ở phòng chờ: `A`/`D` hoặc bấm vào thẻ để chọn map, `Q`/`E` đổi màu, `Z`/`X`

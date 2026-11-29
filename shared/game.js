@@ -25,6 +25,10 @@ const UTILS = {
   shield:   { name: 'Shield',   dur: 5,  shrink: 2, cd: 30, radius: 90, color: '#7fd8ff', desc: 'dome only you can enter, bounces shots' },
   deflect:  { name: 'Deflect',  dur: 5,  cd: 40, color: '#ffe680', desc: 'reflects bullets, not explosives' },
   strength: { name: 'Strength', dur: 20, cd: 60, mult: 1.5, color: '#ff5a5a', desc: '+50% damage' },
+  dash:     { name: 'Dash',     dur: 0.2, cd: 6,  speed: 950, color: '#9dfcff', desc: 'burst sideways, untouchable while dashing' },
+  heal:     { name: 'Heal',     dur: 4,  cd: 35, rate: 10, color: '#6dff8a', desc: 'regenerate 40 HP over 4s' },
+  cloak:    { name: 'Cloak',    dur: 5,  cd: 35, color: '#b9a6ff', desc: 'near-invisible & un-targetable; shooting reveals you' },
+  jetpack:  { name: 'Jetpack',  dur: 4,  cd: 30, thrust: 3300, maxUp: 430, color: '#ffb347', desc: 'hold jump to fly' },
 };
 const UTIL_KEYS = Object.keys(UTILS);
 const LOW_AMMO = 0.3;
@@ -249,6 +253,15 @@ function moveStep(p, dt, map, emit) {
   const g = GUNS[p.gun], inp = p.input;
   const dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
 
+  if (isDashing(p)) { // straight, gravity-free burst; normal control resumes when it ends
+    p.vx = (Math.sign(p.vx) || p.facing || 1) * UTILS.dash.speed; p.vy = 0;
+    moveX(map, p, p.vx * dt);
+    moveY(map, p, 0.01);
+    p.x = clamp(p.x, 0, W - PW);
+    if (emit) emit('dash', { pid: p.id, pr: 1, x: p.x, y: p.y, f: p.facing });
+    return dir;
+  }
+
   const maxRun = RUN_SPEED * (g.moveMul && inp.down ? g.moveMul : 1);
   const accel = p.onGround ? GROUND_ACCEL : AIR_ACCEL;
   const fric = p.onGround ? GROUND_FRICTION : AIR_FRICTION;
@@ -275,6 +288,12 @@ function moveStep(p, dt, map, emit) {
   }
   if (p.jumping && !inp.jumpHeld && p.vy < 0) { p.vy *= JUMP_CUT; p.jumping = false; }
   if (p.vy >= 0) p.jumping = false;
+  if (p.util === 'jetpack' && p.utilT > 0 && inp.jumpHeld) {
+    const J = UTILS.jetpack;
+    p.vy = Math.max(-J.maxUp, p.vy - J.thrust * dt);
+    p.jumping = false;
+    if (emit && Math.random() < 0.6) emit('jet', { pid: p.id, pr: 1, x: p.x + PW / 2, y: p.y + PH });
+  }
   p.vy = Math.min(MAX_FALL, p.vy + GRAVITY * dt);
 
   const wasGround = p.onGround, preVy = p.vy;
@@ -298,6 +317,30 @@ function moveStep(p, dt, map, emit) {
   return dir;
 }
 
+const isDashing = p => p.util === 'dash' && p.utilT > 0;
+const isCloaked = p => p.util === 'cloak' && p.utilT > 0;
+
+// Starts the player's utility if it is ready. Only touches the player itself (so the client can
+// predict it); world effects such as the shield dome are added by the server.
+function tapUtility(p, emit) {
+  if (!p.alive || p.frozen > 0) return false;
+  const u = UTILS[p.util], cx = p.x + PW / 2, cy = p.y + PH / 2;
+  if (p.utilT > 0 || p.utilCd > 0) {
+    if (emit) emit('text', { pid: p.id, pr: 1, x: cx, y: p.y - 34, s: p.utilT > 0 ? 'ACTIVE' : Math.ceil(p.utilCd) + 's', color: '#9aa0ac', size: 12, vy: -30, life: 0.5 });
+    return false;
+  }
+  p.utilT = p.util === 'shield' ? u.dur + u.shrink : u.dur;
+  if (p.util === 'dash') {
+    const d = ((p.input.right ? 1 : 0) - (p.input.left ? 1 : 0)) || p.facing || 1;
+    p.vx = d * u.speed; p.vy = 0;
+  }
+  if (emit) {
+    emit('ring', { pid: p.id, pr: 1, x: cx, y: cy, r0: 10, r1: 60, color: u.color, life: 0.4 });
+    emit('text', { pid: p.id, pr: 1, x: cx, y: p.y - 34, s: u.name.toUpperCase() + '!', color: u.color, size: 15, vy: -50, life: 0.9 });
+  }
+  return true;
+}
+
 // =====================================================================
 //  PLAYER STEP - the original updatePlayer, shared by the server simulation
 //  and the client's prediction of its own player. World-specific effects go
@@ -319,7 +362,7 @@ function nearestEnemy(p, players) {
   let best = null, bd = Infinity;
   const cx = p.x + PW / 2, cy = p.y + PH / 2;
   for (const o of players) {
-    if (o.id === p.id || !o.alive) continue;
+    if (o.id === p.id || !o.alive || isCloaked(o)) continue;
     const d = Math.hypot(o.x + PW / 2 - cx, o.y + PH / 2 - cy);
     if (d < bd) { bd = d; best = o; }
   }
@@ -329,6 +372,7 @@ function nearestEnemy(p, players) {
 // Ammo / recoil part of firing (bullets themselves are spawned by the server only).
 function fireCore(p, ang) {
   const g = GUNS[p.gun];
+  if (isCloaked(p)) { p.utilT = 0; p.utilCd = UTILS.cloak.cd; }
   p.mag--; p.recoil = 1;
   p.vx -= Math.cos(ang) * g.push;
   if (!p.onGround) p.vy -= Math.sin(ang) * g.push * 0.6;
@@ -355,8 +399,17 @@ function playerStep(p, dt, env) {
   p.recoil = Math.max(0, p.recoil - dt * 8);
   p.hpLag = p.hpLag > p.hp ? Math.max(p.hp, p.hpLag - dt * 40) : p.hp;
   p.frozen = Math.max(0, p.frozen - dt);
-  if (p.utilT > 0) { p.utilT -= dt; if (p.utilT <= 0) { p.utilT = 0; p.utilCd = UTILS[p.util].cd; } }
-  else p.utilCd = Math.max(0, p.utilCd - dt);
+  if (p.utilT > 0) {
+    if (p.util === 'heal' && p.alive) {
+      p.hp = Math.min(MAX_HP, p.hp + UTILS.heal.rate * dt);
+      if (emit && Math.random() < dt * 14) emit('heal', { pid: p.id, pr: 1, x: p.x + rand(0, PW), y: p.y + rand(6, PH) });
+    }
+    p.utilT -= dt;
+    if (p.utilT <= 0) {
+      p.utilT = 0; p.utilCd = UTILS[p.util].cd;
+      if (p.util === 'dash') p.vx = clamp(p.vx, -RUN_SPEED, RUN_SPEED);
+    }
+  } else p.utilCd = Math.max(0, p.utilCd - dt);
   if (!p.alive) return;
   if (p.frozen > 0) { p.vx = 0; p.vy = 0; p.jumpBuf = 0; return; }
 
@@ -436,14 +489,17 @@ function applyInputBits(p, b, state, countdown, onTap) {
 // =====================================================================
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 
-function encPlayer(p) {
-  return [p.id, r2(p.x), r2(p.y), r2(p.vx), r2(p.vy),
+// exact = true keeps full precision: the owner reconciles from this, and rounding a timer can flip
+// how many 1/120 s steps it lasts (e.g. a dash ending one step early on the client).
+function encPlayer(p, exact) {
+  const a = exact ? v => v : r2, b = exact ? v => v : r3;
+  return [p.id, a(p.x), a(p.y), a(p.vx), a(p.vy),
     (p.onGround ? 1 : 0) | (p.alive ? 2 : 0) | (p.jumping ? 4 : 0) | (p.utilHeld ? 8 : 0) | (p.holdDone ? 16 : 0),
-    r2(p.hp), r2(p.hpLag), GUN_KEYS.indexOf(p.gun), p.mag, r3(p.reload), r3(p.spin), UTIL_KEYS.indexOf(p.util),
-    r2(p.utilT), r2(p.utilCd), r3(p.utilHoldT), r3(p.aim), p.facing, p.target == null ? -1 : p.target,
-    r3(p.flash), r2(p.invuln), r3(p.squash), r3(p.recoil), r3(p.frozen), r2(p.runPhase),
-    r3(p.coyote), r3(p.jumpBuf), p.airJumps, r3(p.dustT), p.seq || 0,
-    r3(p.cd), p.burstLeft, r3(p.burstT)];
+    a(p.hp), a(p.hpLag), GUN_KEYS.indexOf(p.gun), p.mag, b(p.reload), b(p.spin), UTIL_KEYS.indexOf(p.util),
+    exact ? p.utilT : r2(p.utilT), exact ? p.utilCd : r2(p.utilCd), b(p.utilHoldT), b(p.aim), p.facing, p.target == null ? -1 : p.target,
+    b(p.flash), a(p.invuln), b(p.squash), b(p.recoil), b(p.frozen), a(p.runPhase),
+    b(p.coyote), b(p.jumpBuf), p.airJumps, b(p.dustT), p.seq || 0,
+    b(p.cd), p.burstLeft, b(p.burstT)];
 }
 function decPlayer(a) {
   return {
@@ -562,19 +618,10 @@ function createGame() {
   }
 
   function useUtility(p) {
-    if (!p.alive || p.frozen > 0) return;
-    const u = UTILS[p.util];
-    const cx = p.x + PW / 2, cy = p.y + PH / 2;
-    if (p.utilT > 0 || p.utilCd > 0) {
-      text(cx, p.y - 34, p.utilT > 0 ? 'ACTIVE' : Math.ceil(p.utilCd) + 's', '#9aa0ac', 12, -30, 0.5);
-      return;
+    if (tapUtility(p, emit) && p.util === 'shield') {
+      const u = UTILS.shield;
+      game.shields.push({ id: ++game._sid, owner: p.id, x: p.x + PW / 2, y: p.y + PH / 2, r: u.radius, t: u.dur + u.shrink, flash: 0 });
     }
-    if (p.util === 'shield') {
-      p.utilT = u.dur + u.shrink;
-      game.shields.push({ id: ++game._sid, owner: p.id, x: cx, y: cy, r: u.radius, t: u.dur + u.shrink, flash: 0 });
-    } else p.utilT = u.dur;
-    ring(cx, cy, 10, 60, u.color, 0.4);
-    text(cx, p.y - 34, u.name.toUpperCase() + '!', u.color, 15, -50, 0.9);
   }
   const strMult = p => (p.util === 'strength' && p.utilT > 0 ? UTILS.strength.mult : 1);
   const deflecting = p => p.util === 'deflect' && p.utilT > 0;
@@ -621,7 +668,7 @@ function createGame() {
   function dmgAt(g, dist) { return g.dmg + (g.minDmg - g.dmg) * clamp(dist / g.range, 0, 1); }
 
   function hurt(p, dmg, nx, ny, kb, src, gun) {
-    if (!p.alive || p.invuln > 0 || dmg <= 0) return;
+    if (!p.alive || p.invuln > 0 || dmg <= 0 || isDashing(p)) return;
     if (src != null && src !== p.id) { p.lastBy = src; p.lastGun = gun; p.lastHitT = game.time; }
     p.hp = Math.max(0, p.hp - dmg);
     p.flash = 0.08;
@@ -714,7 +761,7 @@ function createGame() {
           break;
         }
         for (const p of game.players) {
-          if (!p.alive || p.id === b.owner || (b.hit && b.hit.has(p.id))) continue;
+          if (!p.alive || p.id === b.owner || (b.hit && b.hit.has(p.id)) || isDashing(p)) continue;
           if (b.x > p.x - 3 && b.x < p.x + PW + 3 && b.y > p.y - 3 && b.y < p.y + PH + 3) {
             if (deflecting(p) && !g.splash) {
               const src = byId(b.owner);
@@ -832,7 +879,7 @@ const api = {
   GUNS, GUN_KEYS, UTILS, UTIL_KEYS, THEMES, MAPS, COLORS, ACCESSORIES, ACC_NAMES, MAX_ROOM_PLAYERS, IN,
   COUNTDOWN, TAP_MAX, RELOAD_HOLD, LOW_AMMO, JUMP_BUFFER,
   clamp, rand, rng, angLerp, tileAt, spawnPt,
-  moveStep, playerStep, applyInputBits, fireCore, fireFx, pivot,
+  moveStep, playerStep, applyInputBits, fireCore, fireFx, pivot, tapUtility, isDashing, isCloaked,
   encPlayer, decPlayer, encBullet, decBullet, encCrate, decCrate, encShield, decShield,
   createGame,
 };
