@@ -1,80 +1,74 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="vi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pixel Brawl - Online Multiplayer</title>
+<title>Pixel Brawl Online</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2307080d'/%3E%3Crect x='3' y='3' width='4' height='4' fill='%23ff4d5e'/%3E%3Crect x='9' y='9' width='4' height='4' fill='%234d9bff'/%3E%3C/svg%3E">
 <style>
   html, body { margin: 0; height: 100%; background: #07080d; overflow: hidden; font-family: "Courier New", monospace; }
   body { display: flex; align-items: center; justify-content: center; }
-  canvas { display: block; width: min(100vw, calc(100vh * 1280 / 704)); height: auto; background: #000; image-rendering: pixelated; }
+  canvas { display: block; width: min(100vw, calc(100vh * 1280 / 704)); height: auto; background: #000; }
   #joinOverlay {
     position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-    background: radial-gradient(ellipse at center, #1a1f33 0%, #05060c 100%); z-index: 20;
+    background: radial-gradient(ellipse at center, rgba(26,31,51,0.94) 0%, rgba(5,6,12,0.97) 100%); z-index: 20;
   }
-  #joinBox { text-align: center; color: #e6e9f2; }
-  #joinBox h1 { font-size: 40px; margin: 0 0 4px; color: #fff; text-shadow: 2px 2px 0 #ff4d5e, -2px -2px 0 #4d9bff; }
-  #joinBox p { color: #9aa0ac; margin: 4px 0 20px; }
+  #joinBox { text-align: center; color: #e6e9f2; padding: 16px; }
+  #joinBox h1 { font-size: 44px; margin: 0 0 4px; color: #fff; text-shadow: -3px 3px 0 #ff4d5e, 3px 3px 0 #4d9bff, 0 5px 0 #4dff88; }
+  #joinBox p { color: #9aa0ac; margin: 6px 0 22px; }
   #joinBox input {
     font-family: inherit; font-size: 18px; padding: 10px 14px; width: 260px; text-align: center;
     background: #11131c; border: 2px solid #3a3f52; color: #fff; border-radius: 4px; outline: none;
   }
   #joinBox input:focus { border-color: #4d9bff; }
-  #joinBox button {
-    font-family: inherit; font-size: 18px; padding: 10px 22px; margin-left: 8px; cursor: pointer;
+  #joinBox button.main {
+    font-family: inherit; font-size: 17px; padding: 10px 22px; cursor: pointer;
     background: #4d9bff; border: none; color: #06101f; border-radius: 4px; font-weight: bold;
   }
-  #joinBox button:hover { background: #7fb8ff; }
-  #joinErr { color: #ff5a5a; min-height: 20px; margin-top: 10px; font-size: 13px; }
-  #joinBox .hint { font-size: 12px; color: #6a7186; margin-top: 18px; line-height: 1.6; }
-  #connStatus {
-    position: fixed; top: 8px; right: 10px; font-size: 11px; color: #8890a4; z-index: 10;
-    background: rgba(0,0,0,0.5); padding: 3px 8px; border-radius: 3px;
-  }
-  #roomBadge {
-    position: fixed; top: 8px; left: 10px; font-size: 13px; color: #ffd84a; z-index: 10;
-    background: rgba(0,0,0,0.55); padding: 4px 10px; border-radius: 3px; cursor: pointer;
-    display: none; border: 1px solid rgba(255,216,74,0.4);
-  }
-  #roomBadge:hover { background: rgba(0,0,0,0.75); }
-  .joinTabs { display: flex; gap: 0; justify-content: center; margin-bottom: 18px; }
-  .joinTabs button {
-    font-family: inherit; font-size: 14px; padding: 8px 20px; cursor: pointer;
+  #joinBox button.main:hover { background: #7fb8ff; }
+  .tabs { display: inline-flex; margin: 18px 0 16px; }
+  .tabs button {
+    font-family: inherit; font-size: 14px; padding: 8px 18px; cursor: pointer;
     background: #11131c; border: 2px solid #3a3f52; color: #9aa0ac;
   }
-  .joinTabs button.active { background: #4d9bff; color: #06101f; border-color: #4d9bff; font-weight: bold; }
-  .joinTabs button:first-child { border-radius: 4px 0 0 4px; }
-  .joinTabs button:last-child { border-radius: 0 4px 4px 0; }
-  .joinPane { display: none; }
-  .joinPane.active { display: block; }
-  #codeInput { text-transform: uppercase; letter-spacing: 4px; width: 110px; }
+  .tabs button.active { background: #ffd84a; color: #1a1400; border-color: #ffd84a; font-weight: bold; }
+  .tabs button:first-child { border-radius: 4px 0 0 4px; }
+  .tabs button:last-child { border-radius: 0 4px 4px 0; }
+  .pane { display: none; }
+  .pane.active { display: block; }
+  .pane .sub { font-size: 13px; color: #8890a4; margin: 0 0 14px; }
+  #codeInput { text-transform: uppercase; letter-spacing: 6px; width: 130px !important; margin-right: 8px; }
+  #joinErr { color: #ff6a6a; min-height: 20px; margin-top: 12px; font-size: 13px; }
+  .hint { font-size: 12px; color: #6a7186; margin-top: 16px; line-height: 1.7; }
+  #connStatus {
+    position: fixed; top: 8px; right: 10px; font-size: 12px; color: #cfd6e6; z-index: 30;
+    background: rgba(0,0,0,0.7); padding: 4px 10px; border-radius: 3px; display: none;
+  }
 </style>
 </head>
 <body>
-<div id="connStatus">connecting...</div>
-<div id="roomBadge"></div>
+<div id="connStatus"></div>
 <div id="joinOverlay">
   <div id="joinBox">
     <h1>PIXEL BRAWL</h1>
-    <p>ONLINE MULTIPLAYER PLATFORM SHOOTER</p>
-    <input id="nameInput" maxlength="16" placeholder="Nhập tên của bạn" autocomplete="off"><br><br>
-    <div class="joinTabs">
-      <button id="tabCreate" class="active">TẠO PHÒNG MỚI</button>
-      <button id="tabJoin">VÀO PHÒNG CÓ SẴN</button>
+    <p>ONLINE PLATFORM SHOOTER &middot; 2-8 NGƯỜI</p>
+    <input id="nameInput" maxlength="14" placeholder="Tên của bạn" autocomplete="off">
+    <div><div class="tabs">
+      <button id="tabCreate" class="active">TẠO PHÒNG</button>
+      <button id="tabJoin">VÀO PHÒNG</button>
+    </div></div>
+    <div id="paneCreate" class="pane active">
+      <div class="sub">Tạo phòng riêng rồi gửi mã / link cho bạn bè.</div>
+      <button class="main" id="createBtn">TẠO PHÒNG MỚI</button>
     </div>
-    <div id="paneCreate" class="joinPane active">
-      <p style="font-size:13px;color:#8890a4;margin-bottom:14px;">Tạo phòng riêng, lấy mã rồi gửi cho bạn bè để cùng vào chơi.</p>
-      <button id="createBtn">TẠO PHÒNG</button>
-    </div>
-    <div id="paneJoin" class="joinPane">
-      <input id="codeInput" maxlength="4" placeholder="MÃ">
-      <button id="joinBtn">VÀO PHÒNG</button>
+    <div id="paneJoin" class="pane">
+      <div class="sub">Nhập mã 4 ký tự bạn bè gửi cho bạn.</div>
+      <input id="codeInput" maxlength="4" placeholder="MÃ" autocomplete="off"><button class="main" id="joinBtn">VÀO</button>
     </div>
     <div id="joinErr"></div>
     <div class="hint">
-      DI CHUYỂN: A / D &nbsp;&nbsp; NHẢY: W &nbsp;&nbsp; BẮN (auto-aim): giữ S &nbsp;&nbsp; KỸ NĂNG: F (giữ 2s để nạp đạn)<br>
-      Mỗi phòng là 1 trận riêng - chỉ ai có mã phòng mới vào chung được.
+      A/D di chuyển &middot; W nhảy (2 lần) &middot; giữ S bắn (tự ngắm) &middot; chạm F kỹ năng &middot; giữ F 2s nạp đạn<br>
+      Chọn màu &amp; phụ kiện nhân vật ở phòng chờ.
     </div>
   </div>
 </div>

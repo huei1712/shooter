@@ -2,6 +2,7 @@ services:
   - type: web
     name: pixel-brawl
     runtime: node
+    region: singapore
     plan: free
     buildCommand: npm install
     startCommand: node server.js
