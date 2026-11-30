@@ -33,8 +33,24 @@ function ledgeAbove(map, col, feetRow, dir) {
   return false;
 }
 
+// Is the straight line between two points free of solid tiles (the ones that stop bullets)?
+function lineClear(map, x0, y0, x1, y1) {
+  const dx = x1 - x0, dy = y1 - y0, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 10));
+  for (let i = 1; i < n; i++) {
+    const x = x0 + dx * i / n, y = y0 + dy * i / n;
+    if (solid(map, Math.floor(x / TILE), Math.floor(y / TILE))) return false;
+  }
+  return true;
+}
+// Can p's gun see o? Checked from the gun pivot to o's head, chest and feet so a target
+// half behind a ledge still counts as visible.
+function canSee(map, p, o) {
+  const pv = PB.pivot(p), ox = o.x + PW / 2;
+  return lineClear(map, pv.x, pv.y, ox, o.y + 8) || lineClear(map, pv.x, pv.y, ox, o.y + PH / 2) || lineClear(map, pv.x, pv.y, ox, o.y + PH - 6);
+}
+
 function newBrain() {
-  return { t: 0, move: 0, shoot: false, jumpHold: 0, jumpNow: false, airJumpAt: 0, util: 0, lastHp: 100, strafe: 1, strafeT: 0, stuck: 0, lastX: 0 };
+  return { t: 0, seeT: 0, sees: false, move: 0, shoot: false, jumpHold: 0, jumpNow: false, airJumpAt: 0, util: 0, lastHp: 100, strafe: 1, strafeT: 0, stuck: 0, lastX: 0 };
 }
 
 // Slower, "human" decisions a few times a second.
@@ -64,6 +80,10 @@ function decide(room, p, s, cfg) {
   let goalX = cx, goalY = cy;
   if (pick) { goalX = pick.x; goalY = pick.y; }
   else if (crate && (cd < 320 || (p.gun === 'pistol' && cd < 800))) { goalX = crate.x; goalY = crate.y; }
+  else if (target && !canSee(map, p, target)) { // behind a wall: go around it instead of shooting the wall
+    goalX = target.x + PW / 2; goalY = target.y + PH / 2;
+    if (Math.abs(goalX - cx) < 40 && p.onGround && Math.random() < 0.5 && (!map.open || ledgeAbove(map, Math.floor(cx / TILE), Math.floor((p.y + PH) / TILE), 0))) { ai.jumpNow = true; ai.jumpHold = 40; ai.airJumpAt = 0.3; }
+  }
   else if (target) {
     const pref = RANGE[p.gun] || 350, dx = target.x + PW / 2 - cx;
     if (Math.abs(dx) > pref + 70) goalX = target.x + PW / 2;
@@ -147,10 +167,17 @@ function botInput(room, p, s) {
     if (ai.airJumpAt <= 0 && p.airJumps > 0 && (!overVoid || ledgeAbove(map, Math.floor(cx / TILE), feetRow, move))) { ai.jumpNow = true; ai.jumpHold = 35; }
   }
 
+  // Auto-aim locks onto the nearest enemy even through walls: hold fire unless that enemy is in
+  // line of sight (re-checked 60 times a second while it wants to shoot).
+  if ((ai.seeT -= STEP) <= 0) {
+    ai.seeT = ai.shoot ? STEP * 2 : 0.05;
+    const t = p.target != null ? room.game.players.find(o => o.id === p.target) : null;
+    ai.sees = !!t && canSee(map, p, t);
+  }
   let b = 0;
   if (move < 0) b |= IN.LEFT;
   if (move > 0) b |= IN.RIGHT;
-  if (ai.shoot) b |= IN.SHOOT;
+  if (ai.shoot && ai.sees) b |= IN.SHOOT;
   if (ai.jumpNow) { b |= IN.JUMP_PRESS | IN.JUMP_HELD; ai.jumpNow = false; }
   if (ai.jumpHold > 0) { b |= IN.JUMP_HELD; ai.jumpHold--; }
   if (p.util === 'jetpack' && p.utilT > 0) b |= IN.JUMP_HELD;

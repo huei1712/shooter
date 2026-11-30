@@ -62,7 +62,8 @@ Chủ phòng bấm **+ THÊM BOT** ở cột người chơi (tối đa 8 ngườ
 bấm nhãn **DỄ / VỪA / KHÓ** để đổi độ khó, **×** để xoá. Bot chạy trên server
 nên ai trong phòng cũng thấy giống nhau; bot được tính vào số người tối thiểu,
 nên 1 người + 1 bot là chơi được. Bot giữ khoảng cách hợp với súng đang cầm,
-đi nhặt hòm súng, nhảy lên chỗ cao, tránh mép vực, né khi bị bắn và dùng kỹ
+đi nhặt hòm súng, nhảy lên chỗ cao, tránh mép vực, né khi bị bắn, chỉ bóp cò khi
+nhìn thấy đối thủ (không bắn vào tường, bị tường che thì tìm đường vòng) và dùng kỹ
 năng.
 
 ## Xã hội
