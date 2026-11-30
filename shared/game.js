@@ -335,6 +335,7 @@ function tapUtility(p, emit) {
     p.vx = d * u.speed; p.vy = 0;
   }
   if (emit) {
+    emit('util', { pid: p.id, pr: 1, x: cx, y: cy, u: p.util }); // 'k' is taken: emit() stamps the tick there
     emit('ring', { pid: p.id, pr: 1, x: cx, y: cy, r0: 10, r1: 60, color: u.color, life: 0.4 });
     emit('text', { pid: p.id, pr: 1, x: cx, y: p.y - 34, s: u.name.toUpperCase() + '!', color: u.color, size: 15, vy: -50, life: 0.9 });
   }
@@ -660,7 +661,7 @@ function createGame() {
         hit: g.pierce ? new Set() : null, mult: strMult(p), pts: g.beam ? [[mx, my]] : null,
       });
     }
-    if (!g.flame) emit('fire', fireFx(p, ang));
+    emit(g.flame ? 'flame' : 'fire', fireFx(p, ang));
     fireCore(p, ang);
     if (g.shake) game.shake = Math.max(game.shake, g.shake);
   }
@@ -805,6 +806,7 @@ function createGame() {
     const c = { id: ++game._cid, cc, r, x: cc * TILE + TILE / 2, y: r * TILE - 16, gun: pickGun(), t: 0, dead: false };
     game.crates.push(c);
     ring(c.x, c.y, 4, 40, GUNS[c.gun].color, 0.4);
+    emit('crate', { x: c.x, y: c.y });
   }
   function updateCrates(dt) {
     if (game.state === 'PLAYING') { game.crateTimer -= dt; if (game.crateTimer <= 0) { game.crateTimer = CRATE_INTERVAL; spawnCrate(); } }
@@ -816,6 +818,7 @@ function createGame() {
           const g = GUNS[c.gun];
           p.gun = c.gun; p.mag = g.mag; p.reload = 0; p.cd = 0.1; p.burstLeft = 0; p.spin = 0;
           text(c.x, c.y - 24, g.name.toUpperCase(), g.color, 16, -50, 1);
+          emit('pickup', { x: c.x, y: c.y, pid: p.id, gun: c.gun });
           ring(c.x, c.y, 6, 36, g.color, 0.3);
           c.dead = true;
           break;

@@ -369,7 +369,33 @@ function updateParticles(dt) {
     q.x += q.vx * dt; q.y += q.vy * dt;
   }
 }
+// Sound for a game event (the same events that spawn particles).
+function sfxFor(ev) {
+  if (!Audio8.ready) return;
+  const own = ev.pid != null && ev.pid === myPid;
+  const pan = ev.x != null ? (ev.x / W * 2 - 1) * 0.7 : 0, v = own ? 1 : 0.7;
+  switch (ev.t) {
+    case 'fire': Audio8.play('', { gun: ev.gun, pan, vol: v, throttle: ev.gun === 'minigun' || ev.gun === 'smg' ? 0.035 : 0, key: 'g' + ev.pid }); break;
+    case 'flame': Audio8.play('flame', { pan, vol: v, throttle: 0.09, key: 'fl' + ev.pid }); break;
+    case 'explode': Audio8.play('explode', { pan }); break;
+    case 'kill': Audio8.play(ev.v === myPid ? 'myDeath' : 'ko', { pan }); break;
+    case 'dust': if (ev.n === 6) Audio8.play('jump', { pan, vol: own ? 1 : 0.5 }); else if (ev.n === 5 && own) Audio8.play('land', { pan }); break;
+    case 'jring': Audio8.play('jump2', { pan, vol: own ? 1 : 0.5 }); break;
+    case 'sparks':
+      if (ev.col === '#ffffff') Audio8.play('hit', { pan, throttle: 0.04, key: 'hit' });
+      else if (ev.col === UTILS.shield.color) Audio8.play('shieldHit', { pan, throttle: 0.05, key: 'sh' });
+      else Audio8.play('ricochet', { pan, throttle: 0.06, key: 'ric' });
+      break;
+    case 'util': Audio8.play(ev.u, { pan, vol: own ? 1 : 0.75 }); break;
+    case 'text': if (own && (ev.s === 'ACTIVE' || /^\d+s$/.test(ev.s))) Audio8.play('noUtil'); break;
+    case 'pickup': Audio8.play('pickup', { pan, vol: own ? 1 : 0.6 }); break;
+    case 'crate': Audio8.play('crate', { pan }); break;
+    case 'jet': Audio8.play('jet', { pan, vol: own ? 1 : 0.6, throttle: 0.07, key: 'jet' + ev.pid }); break;
+  }
+}
+
 function applyEvent(ev, dx = 0, dy = 0) {
+  sfxFor(ev);
   switch (ev.t) {
     case 'dust': dust(ev.x, ev.y, ev.n); break;
     case 'jring': addP({ type: 'ring', x: ev.x, y: ev.y, r0: 4, r1: 22, life: 0.25, color: '#ffffff' }); break;
@@ -1093,6 +1119,22 @@ function drawSprite(info, x, feetY, scale, idx, withGun) {
   ctx.restore();
 }
 
+// Speaker / note toggle drawn on the canvas (M / N on the keyboard do the same).
+function audioButton(x, y, kind) {
+  const on = kind === 'music' ? Audio8.state.music : Audio8.state.sfx;
+  uiButton(x, y, 32, 32, '', { fill: 'rgba(255,255,255,0.08)', stroke: 'rgba(255,255,255,0.18)', hover: 'rgba(255,255,255,0.25)' }, () => toggleAudio(kind));
+  ctx.fillStyle = ctx.strokeStyle = on ? '#e6e9f2' : '#6a7186'; ctx.lineWidth = 2;
+  if (kind === 'music') {
+    ctx.beginPath(); ctx.ellipse(x + 12, y + 22, 4, 3, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(x + 15, y + 8, 2, 14);
+    ctx.beginPath(); ctx.moveTo(x + 17, y + 8); ctx.quadraticCurveTo(x + 24, y + 11, x + 22, y + 17); ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.moveTo(x + 7, y + 13); ctx.lineTo(x + 11, y + 13); ctx.lineTo(x + 16, y + 8); ctx.lineTo(x + 16, y + 24); ctx.lineTo(x + 11, y + 19); ctx.lineTo(x + 7, y + 19); ctx.closePath(); ctx.fill();
+    if (on) { ctx.beginPath(); ctx.arc(x + 17, y + 16, 5, -0.9, 0.9); ctx.stroke(); ctx.beginPath(); ctx.arc(x + 17, y + 16, 9, -0.9, 0.9); ctx.stroke(); }
+  }
+  if (!on) { ctx.strokeStyle = '#ff7070'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x + 6, y + 26); ctx.lineTo(x + 26, y + 6); ctx.stroke(); }
+}
+
 // Before joining: the maps slowly cycle behind the join card.
 function renderAttract() {
   uiButtons = [];
@@ -1124,6 +1166,7 @@ function renderLobby() {
   uiButton(W / 2 + 40, 30, 140, 32, 'COPY LINK MỜI',
     { size: 12, fill: 'rgba(255,216,74,0.14)', stroke: 'rgba(255,216,74,0.5)', text: '#ffd84a', hover: '#ffd84a', hoverText: '#1a1400' }, copyInvite);
   txt(ping ? `ping ${ping}ms` : 'ping ...', W - 200, 52, 12, ping > 150 ? '#ff9a6a' : '#8890a4', 'right');
+  audioButton(W - 372, 30, 'music'); audioButton(W - 334, 30, 'sfx');
   uiButton(W - 184, 30, 140, 32, 'RỜI PHÒNG',
     { size: 12, fill: 'rgba(255,90,90,0.12)', stroke: 'rgba(255,120,120,0.45)', text: '#ff9a9a', hover: '#ff5a5a', hoverText: '#ffffff' }, () => leaveRoom(false));
 
@@ -1215,8 +1258,12 @@ function renderLobby() {
     const s = lobby.slots[i], x = qx + 16, y = qy + 52 + i * 54, w = qw - 32;
     if (!s) {
       ctx.setLineDash([4, 4]); rr(x, y, w, 48, 8); ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
-      txt(i === lobby.slots.length && lobby.slots.length < 2 ? 'Gửi mã phòng cho bạn bè để vào chơi!' : 'trống',
-        x + w / 2, y + 29, 11, i === lobby.slots.length && lobby.slots.length < 2 ? '#ffd84a' : '#3f4558');
+      const first = i === lobby.slots.length;
+      if (first && host) {
+        uiButton(x + 10, y + 9, 130, 30, '+ THÊM BOT',
+          { size: 12, fill: 'rgba(77,155,255,0.16)', stroke: 'rgba(77,155,255,0.5)', text: '#8fc0ff', hover: '#4d9bff', hoverText: '#06101f' }, () => socket.emit('addBot'));
+        if (lobby.slots.length < 2) txt('hoặc gửi mã phòng cho bạn bè', x + 150, y + 29, 11, '#ffd84a', 'left');
+      } else txt(first && lobby.slots.length < 2 ? 'Gửi mã phòng cho bạn bè để vào chơi!' : 'trống', x + w / 2, y + 29, 11, first && lobby.slots.length < 2 ? '#ffd84a' : '#3f4558');
       continue;
     }
     const info = infoFor(s.pid), isMe = s.pid === myPid;
@@ -1231,6 +1278,12 @@ function renderLobby() {
     if (s.pid === lobby.host) { drawCrown(tx, y + 9, 2); tx += 18; }
     if (isMe) tx += pillText(tx, y + 20, 'BẠN', '#ffffff', '#0a0b12', 10) + 4;
     if (s.off) pillText(tx, y + 20, 'mất kết nối', 'rgba(255,90,90,0.3)', '#ffb0b0', 10);
+    if (s.bot) {
+      const d = BOT_DIFF[s.diff] || BOT_DIFF.normal;
+      if (host) uiButton(tx, y + 7, 46, 18, d.label, { size: 10, fill: hexA(d.color, 0.2), stroke: hexA(d.color, 0.6), text: d.color, hover: d.color, hoverText: '#0a0b12' }, () => socket.emit('botDiff', s.pid));
+      else pillText(tx, y + 20, d.label, hexA(d.color, 0.2), d.color, 10);
+      if (host) uiButton(x + w - 24, y + 4, 18, 18, '×', { size: 14, fill: 'rgba(255,90,90,0.12)', text: '#ff9a9a', hover: '#ff5a5a', hoverText: '#ffffff' }, () => socket.emit('removeBot', s.pid));
+    }
     drawUtilIcon(s.util, x + 50, y + 26);
     txt(UTILS[s.util].name, x + 70, y + 39, 11, UTILS[s.util].color, 'left');
     txt('★ ' + (s.wins || 0), x + w - 58, y + 30, 13, '#ffd84a', 'right');
@@ -1247,11 +1300,11 @@ function renderLobby() {
     txt(label, kx + 4, ky, 12, '#cfd6e6', 'left');
     ctx.font = 'bold 12px "Courier New", monospace'; kx += ctx.measureText(label).width + 26;
   };
-  group(['A', 'D'], 'chạy'); group(['W'], 'nhảy ×2'); group(['S'], 'bắn (giữ, tự ngắm)'); group(['F'], 'kỹ năng · giữ 2s nạp đạn'); group(['F3'], 'mạng');
+  group(['A', 'D'], 'chạy'); group(['W'], 'nhảy ×2'); group(['S'], 'bắn'); group(['F'], 'kỹ năng · giữ 2s nạp đạn'); group(['M'], 'nhạc'); group(['N'], 'âm thanh');
   const ready = onlineCount() >= 2, bx = W - 44 - 300;
   if (host && ready) uiButton(bx, 620, 300, 54, 'BẮT ĐẦU  ▶',
     { size: 20, fill: '#4dff88', text: '#06210f', hover: '#9affbe', hoverText: '#06210f' }, () => socket.emit('startMatch'));
-  else uiButton(bx, 620, 300, 54, !ready ? 'CẦN ÍT NHẤT 2 NGƯỜI' : `ĐỢI ${infoFor(lobby.host).name.toUpperCase()} BẮT ĐẦU...`, { size: 13 }, null);
+  else uiButton(bx, 620, 300, 54, !ready ? (host ? 'THÊM BOT HOẶC MỜI BẠN' : 'CẦN ÍT NHẤT 2 NGƯỜI') : `ĐỢI ${infoFor(lobby.host).name.toUpperCase()} BẮT ĐẦU...`, { size: 13 }, null);
   if (host && ready) txt('hoặc nhấn ENTER', bx + 150, 685, 10, '#6a7186');
 
   if (toastT > 0) {
@@ -1283,7 +1336,7 @@ canvas.addEventListener('mousedown', e => {
   if (!joined) return;
   const p = canvasPos(e);
   const b = uiButtons.find(btn => inRect(btn, p.x, p.y));
-  if (b) b.fn();
+  if (b) { Audio8.unlock(); Audio8.play('click'); b.fn(); }
 });
 
 // =====================================================================
@@ -1306,6 +1359,7 @@ function infoFor(pid) {
   return infoCache.get(pid) || { name: '?', color: '#cccccc', dark: '#666666', acc: 'none', wins: 0 };
 }
 const isHost = () => myPid != null && lobby.host === myPid;
+const BOT_DIFF = { easy: { label: 'DỄ', color: '#7dff9a' }, normal: { label: 'VỪA', color: '#ffd84a' }, hard: { label: 'KHÓ', color: '#ff7070' } };
 const onlineCount = () => lobby.slots.filter(s => !s.off).length;
 
 // prediction
@@ -1438,6 +1492,8 @@ socket.on('s', d => {
   snaps.push(s);
   if (snaps.length > 60) snaps.shift();
   newest = s;
+  if (s.state === 'ROUND_OVER' && lastSnapState !== 'ROUND_OVER' && s.players.some(p => p.id === myPid)) Audio8.play(s.winner === myPid ? 'win' : 'lose');
+  lastSnapState = s.state;
 
   const me = s.players.find(p => p.id === myPid);
   for (const ev of d.e) {
@@ -1450,6 +1506,8 @@ socket.on('s', d => {
 socket.on('me', a => {
   if (!joined || !newest) return;
   const me = PBW.decPlayer(a);
+  if (lastMeHp != null && me.alive && me.hp < lastMeHp - 0.5) Audio8.play('hurt', { throttle: 0.15, key: 'hurt' });
+  lastMeHp = me.hp;
   const i = newest.players.findIndex(p => p.id === me.id);
   if (i < 0) return;
   newest.players[i] = me;
@@ -1596,6 +1654,10 @@ function renderGame(now) {
   const bannerT = snap.countdown > 0 || snap.bannerT <= 0 ? 0 : Math.max(0, snap.bannerT - el);
   drawKillFeed();
   if (countdown > 0 && snap.state === 'PLAYING') {
+    const n = Math.ceil(countdown);
+    if (n !== lastBeep) { lastBeep = n; Audio8.play('beep'); }
+  } else if (lastBeep > 0 && snap.state === 'PLAYING') { lastBeep = 0; Audio8.play('fight'); }
+  if (countdown > 0 && snap.state === 'PLAYING') {
     const n = Math.ceil(countdown), f = countdown - Math.floor(countdown);
     rr(W / 2 - 170, H / 2 - 150, 340, 210, 16); ctx.fillStyle = 'rgba(8,10,18,0.55)'; ctx.fill();
     txt(`ROUND ${snap.roundNum}`, W / 2, H / 2 - 116, 14, '#8890a4');
@@ -1643,8 +1705,18 @@ const pressed = new Set();
 const pend = { jump: false, ud: false, uu: false };
 const held = set => { for (const c of set) if (pressed.has(c)) return true; return false; };
 
+addEventListener('pointerdown', () => Audio8.unlock());
+function toggleAudio(kind) {
+  if (kind === 'music') Audio8.setMusic(!Audio8.state.music); else Audio8.setSfx(!Audio8.state.sfx);
+  const on = kind === 'music' ? Audio8.state.music : Audio8.state.sfx;
+  toast = (kind === 'music' ? 'Nhạc: ' : 'Âm thanh: ') + (on ? 'BẬT' : 'TẮT'); toastT = 1.6;
+}
 addEventListener('keydown', e => {
-  if (!joined || e.target.tagName === 'INPUT') return;
+  Audio8.unlock();
+  if (e.target.tagName === 'INPUT') return;
+  if (!e.repeat && e.code === 'KeyM') { toggleAudio('music'); return; }
+  if (!e.repeat && e.code === 'KeyN') { toggleAudio('sfx'); return; }
+  if (!joined) return;
   if (PREVENT.has(e.code)) e.preventDefault();
   pressed.add(e.code);
   if (e.repeat) return;
@@ -1696,6 +1768,7 @@ function sampleBits() {
 // =====================================================================
 let lastFrame = performance.now();
 let lastRenderError = '';
+let lastBeep = 0, lastReload = 0, lastMeHp = null, lastSnapState = '';
 function frame(now) {
   requestAnimationFrame(frame); // schedule first: a drawing error must never freeze the game
   try { tick(now); } catch (err) {
@@ -1736,6 +1809,12 @@ function tick(now) {
     pend.jump = pend.ud = pend.uu = false;
   }
   renderAlpha = stepAcc / STEP;
+  if (pred) {
+    if (pred.reload > 0 && lastReload <= 0) Audio8.play('reload');
+    else if (pred.reload <= 0 && lastReload > 0 && pred.alive) Audio8.play('reloaded');
+    lastReload = pred.reload;
+  } else lastReload = 0;
+  Audio8.setSong((!joined && !reconnecting) || curState === 'MENU' ? 'lobby' : THEMES[MAPS[(newest || lobby).mapIdx].theme] ? MAPS[(newest || lobby).mapIdx].theme : 'lobby');
   const k = Math.exp(-dt * 14);
   corrX *= k; corrY *= k;
   updateParticles(dt);

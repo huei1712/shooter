@@ -32,6 +32,22 @@ trường mái thấp kiểu synthwave).
 | Cloak | gần như vô hình, súng địch không tự ngắm được bạn; bắn là lộ | 5s / 35s |
 | Jetpack | giữ W để bay | 4s / 30s |
 
+## Bot
+
+Chủ phòng bấm **+ THÊM BOT** ở cột người chơi (tối đa 8 người tính cả bot),
+bấm nhãn **DỄ / VỪA / KHÓ** để đổi độ khó, **×** để xoá. Bot chạy trên server
+nên ai trong phòng cũng thấy giống nhau; bot được tính vào số người tối thiểu,
+nên 1 người + 1 bot là chơi được. Bot giữ khoảng cách hợp với súng đang cầm,
+đi nhặt hòm súng, nhảy lên chỗ cao, tránh mép vực, né khi bị bắn và dùng kỹ
+năng.
+
+## Âm thanh
+
+Toàn bộ âm thanh được tổng hợp bằng Web Audio (không có file âm thanh): tiếng
+riêng cho từng súng, nổ, nhảy, trúng đạn, K.O., nhặt súng, kỹ năng, đếm ngược,
+thắng/thua, cùng nhạc chiptune riêng cho từng map. `M` bật/tắt nhạc, `N`
+bật/tắt âm thanh (hoặc 2 nút trên thanh trên cùng ở phòng chờ).
+
 ## Luật phòng
 
 - Người tạo phòng là **chủ phòng**: chỉ chủ phòng được chọn map, bắt đầu trận,

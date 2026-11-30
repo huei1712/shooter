@@ -4,6 +4,7 @@ const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const PB = require('./shared/game.js');
+const BOTS = require('./bots.js');
 
 const app = express();
 const server = http.createServer(app);
@@ -46,6 +47,7 @@ function createRoom() {
 const sanitizeName = raw => String(raw || '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 14) || 'Player';
 const slotsOf = room => Object.values(room.slots).sort((a, b) => a.pid - b.pid);
 const onlineSlots = room => slotsOf(room).filter(s => !s.offlineAt);
+const humanSlots = room => slotsOf(room).filter(s => !s.bot);
 
 function freeColor(room, want) {
   const taken = new Set(slotsOf(room).map(s => s.colorIdx));
@@ -55,17 +57,17 @@ function freeColor(room, want) {
   return 0;
 }
 
-function ensureHost(room) {
+function ensureHost(room) { // the host is always a human; bots never run the room
   const h = room.slots[room.host];
-  if (h && !h.offlineAt) return;
-  const on = onlineSlots(room);
-  room.host = on.length ? on[0].pid : (h ? h.pid : (slotsOf(room)[0] || {}).pid ?? null);
+  if (h && !h.bot && !h.offlineAt) return;
+  const humans = humanSlots(room), on = humans.filter(s => !s.offlineAt);
+  room.host = on.length ? on[0].pid : h && !h.bot ? h.pid : humans.length ? humans[0].pid : null;
 }
 
 function lobbyPayload(room) {
   return {
     code: room.code, state: room.game.state, mapIdx: room.game.mapIdx, host: room.host,
-    slots: slotsOf(room).map(s => ({ pid: s.pid, name: s.name, colorIdx: s.colorIdx, acc: s.acc, util: s.util, wins: s.wins || 0, kills: s.kills || 0, off: !!s.offlineAt })),
+    slots: slotsOf(room).map(s => ({ pid: s.pid, name: s.name, colorIdx: s.colorIdx, acc: s.acc, util: s.util, wins: s.wins || 0, kills: s.kills || 0, off: !!s.offlineAt, bot: !!s.bot, diff: s.diff })),
   };
 }
 const emitLobby = room => io.to(room.code).emit('lobby', lobbyPayload(room));
@@ -138,8 +140,11 @@ io.on('connection', socket => {
       if (p) p.seq = 0; // a reloaded page restarts its input sequence
       return attach(socket, room, old);
     }
-    if (slotsOf(room).length >= PB.MAX_ROOM_PLAYERS)
-      return socket.emit('joinError', 'Phòng đã đầy (tối đa ' + PB.MAX_ROOM_PLAYERS + ' người).');
+    if (slotsOf(room).length >= PB.MAX_ROOM_PLAYERS) {
+      const bot = room.game.state === 'MENU' && slotsOf(room).reverse().find(s => s.bot);
+      if (!bot) return socket.emit('joinError', 'Phòng đã đầy (tối đa ' + PB.MAX_ROOM_PLAYERS + ' người).');
+      delete room.slots[bot.pid];
+    }
     attach(socket, room, newSlot(room, socket, data));
   });
 
@@ -177,6 +182,34 @@ io.on('connection', socket => {
     c.slot.util = PB.UTIL_KEYS[(PB.UTIL_KEYS.indexOf(c.slot.util) + (dir < 0 ? -1 : 1) + n) % n];
     emitLobby(c.room);
   });
+  socket.on('addBot', () => {
+    const c = ctx(socket); if (!c || !c.isHost || c.room.game.state !== 'MENU') return;
+    const room = c.room;
+    if (slotsOf(room).length >= PB.MAX_ROOM_PLAYERS) return socket.emit('notice', 'Phòng đã đủ ' + PB.MAX_ROOM_PLAYERS + ' người.');
+    const used = new Set(slotsOf(room).map(s => s.name));
+    const name = 'Bot ' + (BOTS.NAMES.find(n => !used.has('Bot ' + n)) || room.nextPid);
+    const slot = {
+      pid: room.nextPid++, sid: null, token: '', bot: true, diff: 'normal', name,
+      colorIdx: freeColor(room, -1), acc: PB.ACCESSORIES[Math.floor(Math.random() * PB.ACCESSORIES.length)],
+      util: PB.UTIL_KEYS[Math.floor(Math.random() * PB.UTIL_KEYS.length)],
+      wins: 0, kills: 0, queue: [], lastRecvSeq: 0, starve: 0, offlineAt: 0,
+    };
+    room.slots[slot.pid] = slot;
+    emitLobby(room);
+  });
+  socket.on('removeBot', pid => {
+    const c = ctx(socket); if (!c || !c.isHost || c.room.game.state !== 'MENU') return;
+    const s = c.room.slots[pid];
+    if (s && s.bot) { delete c.room.slots[pid]; emitLobby(c.room); }
+  });
+  socket.on('botDiff', pid => {
+    const c = ctx(socket); if (!c || !c.isHost || c.room.game.state !== 'MENU') return;
+    const s = c.room.slots[pid];
+    if (!s || !s.bot) return;
+    const k = BOTS.DIFF_KEYS;
+    s.diff = k[(k.indexOf(s.diff) + 1) % k.length];
+    emitLobby(c.room);
+  });
   socket.on('selectMap', dir => {
     const c = ctx(socket); if (!c || !c.isHost || c.room.game.state !== 'MENU') return;
     const n = PB.MAPS.length;
@@ -194,7 +227,7 @@ io.on('connection', socket => {
     if (!c.isHost) return socket.emit('notice', 'Chỉ chủ phòng mới được bắt đầu.');
     const on = onlineSlots(c.room);
     if (on.length < MIN_PLAYERS) return socket.emit('notice', 'Cần ít nhất ' + MIN_PLAYERS + ' người để bắt đầu.');
-    for (const s of on) { s.queue.length = 0; s.starve = 0; }
+    for (const s of on) { s.queue.length = 0; s.starve = 0; s.ai = null; }
     for (const s of on) s.kills = 0;
     c.room.startMatch(on);
     emitLobby(c.room);
@@ -245,7 +278,7 @@ io.on('connection', socket => {
 function nextRound(room) {
   const on = onlineSlots(room);
   if (on.length < MIN_PLAYERS) { goMenu(room); emitLobby(room); return; }
-  for (const s of on) { s.queue.length = 0; s.starve = 0; }
+  for (const s of on) { s.queue.length = 0; s.starve = 0; s.ai = null; }
   room.startRound(on);
   emitLobby(room);
 }
@@ -254,7 +287,7 @@ function removeSlot(room, pid) {
   delete room.slots[pid];
   const i = room.game.players.findIndex(p => p.id === pid);
   if (i >= 0) room.game.players.splice(i, 1);
-  if (!slotsOf(room).length) { rooms.delete(room.code); return; }
+  if (!humanSlots(room).length) { rooms.delete(room.code); return; }
   ensureHost(room);
   if (room.game.state === 'ROUND_OVER' && onlineSlots(room).length < MIN_PLAYERS) goMenu(room);
   emitLobby(room);
@@ -267,6 +300,7 @@ const NONE = [], RELEASED = [0];
 function takeInputs(room, p, draining) {
   const s = room.slots[p.id];
   if (!s) return NONE;
+  if (s.bot) return [BOTS.botInput(room, p, s)];
   const q = s.queue;
   if (draining) { // countdown: consume everything, players don't move yet
     s.buffering = true;
@@ -348,7 +382,7 @@ setInterval(() => {
       if (i >= 0) room.game.players.splice(i, 1);
       changed = true;
     }
-    if (!slotsOf(room).length) { rooms.delete(room.code); continue; }
+    if (!humanSlots(room).length) { rooms.delete(room.code); continue; }
     if (changed) {
       ensureHost(room);
       if (room.game.state === 'ROUND_OVER' && onlineSlots(room).length < MIN_PLAYERS) goMenu(room);
