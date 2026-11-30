@@ -5,10 +5,11 @@
 //  music is a small chiptune sequencer with a progression per map theme.
 // =====================================================================
 window.Audio8 = (() => {
-  let ac = null, sfxBus = null, musicBus = null, noiseBuf = null;
+  let ac = null, sfxBus = null, musicBus = null, noiseBuf = null, master = null;
+  const sfxGain = () => (st.sfx ? st.sfxVol : 0), musicGain = () => (st.music ? st.musicVol / 3 : 0);
   let voices = 0;
   const MAX_VOICES = 32;
-  const st = { sfx: true, music: true };
+  const st = { sfx: true, music: true, master: 0.8, musicVol: 0.6, sfxVol: 0.9 };
   try { Object.assign(st, JSON.parse(localStorage.getItem('pb_audio') || '{}')); } catch (e) { /* ignore */ }
   const save = () => { try { localStorage.setItem('pb_audio', JSON.stringify(st)); } catch (e) { /* ignore */ } };
   const clampPan = v => Math.max(-1, Math.min(1, v || 0));
@@ -19,12 +20,12 @@ window.Audio8 = (() => {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       ac = new AC();
-      const master = ac.createGain(); master.gain.value = 0.75; master.connect(ac.destination);
+      master = ac.createGain(); master.gain.value = st.master; master.connect(ac.destination);
       const comp = ac.createDynamicsCompressor();
       comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.15;
       comp.connect(master);
-      sfxBus = ac.createGain(); sfxBus.gain.value = st.sfx ? 0.9 : 0; sfxBus.connect(comp);
-      musicBus = ac.createGain(); musicBus.gain.value = st.music ? 0.2 : 0; musicBus.connect(comp);
+      sfxBus = ac.createGain(); sfxBus.gain.value = sfxGain(); sfxBus.connect(comp);
+      musicBus = ac.createGain(); musicBus.gain.value = musicGain(); musicBus.connect(comp);
       noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -80,6 +81,8 @@ window.Audio8 = (() => {
     sniper:   [['h', { filter: 'highpass', f0: 3500, dur: 0.06, vol: 0.5 }], ['h', { f0: 900, f1: 120, dur: 0.55, vol: 0.32, delay: 0.02 }], ['t', { type: 'sawtooth', f0: 1400, f1: 200, dur: 0.1, vol: 0.1 }]],
     railgun:  [['t', { type: 'sawtooth', f0: 180, f1: 2400, dur: 0.22, vol: 0.18 }], ['h', { filter: 'highpass', f0: 2500, f1: 6000, dur: 0.25, vol: 0.18 }], ['t', { type: 'sine', f0: 90, f1: 40, dur: 0.3, vol: 0.3 }]],
     grenade:  [['t', { type: 'sine', f0: 160, f1: 70, dur: 0.14, vol: 0.4 }], ['h', { f0: 700, f1: 200, dur: 0.12, vol: 0.2 }]],
+    frost:    [['t', { type: 'sine', f0: 2200, f1: 3400, dur: 0.06, vol: 0.07 }], ['h', { filter: 'highpass', f0: 5000, dur: 0.05, vol: 0.08 }]],
+    boomerang:[['h', { filter: 'bandpass', f0: 700, f1: 1500, q: 2, dur: 0.22, vol: 0.2 }], ['t', { type: 'triangle', f0: 300, f1: 500, dur: 0.12, vol: 0.08 }]],
     rocket:   [['h', { filter: 'bandpass', f0: 400, f1: 1800, q: 0.7, dur: 0.4, vol: 0.32 }], ['t', { type: 'sawtooth', f0: 110, f1: 55, dur: 0.25, vol: 0.12 }]],
   };
   const SFX = {
@@ -112,6 +115,13 @@ window.Audio8 = (() => {
     cloak:     [['t', { type: 'sine', f0: 1400, f1: 300, dur: 0.45, vol: 0.12 }], ['h', { filter: 'highpass', f0: 5000, f1: 2000, dur: 0.4, vol: 0.05 }]],
     jetpack:   [['h', { f0: 300, f1: 1200, dur: 0.3, vol: 0.22 }]],
     jet:       [['h', { f0: 600, dur: 0.09, vol: 0.07 }]],
+    pk:        [['t', { type: 'sine', f0: 520, f1: 1040, dur: 0.12, vol: 0.14 }], ['t', { type: 'triangle', f0: 1040, f1: 1560, dur: 0.16, vol: 0.08, delay: 0.08 }]],
+    pad:       [['t', { type: 'square', f0: 180, f1: 900, dur: 0.18, vol: 0.1 }], ['h', { filter: 'bandpass', f0: 600, f1: 2000, dur: 0.12, vol: 0.08 }]],
+    tp:        [['t', { type: 'sine', f0: 1800, f1: 220, dur: 0.3, vol: 0.13 }], ['t', { type: 'triangle', f0: 400, f1: 1600, dur: 0.25, vol: 0.06, delay: 0.05 }]],
+    frost:     [['t', { type: 'sine', f0: 3000, f1: 1800, dur: 0.08, vol: 0.05 }]],
+    catch:     [['h', { filter: 'highpass', f0: 2600, dur: 0.03, vol: 0.18 }], ['t', { f0: 700, dur: 0.05, vol: 0.06, delay: 0.02 }]],
+    emote:     [['t', { type: 'sine', f0: 990, dur: 0.06, vol: 0.08 }], ['t', { type: 'sine', f0: 1320, dur: 0.08, vol: 0.08, delay: 0.06 }]],
+    champion:  [[523, 0], [659, 0.12], [784, 0.24], [1047, 0.36], [784, 0.52], [1047, 0.64]].map(([f, d]) => ['t', { f0: f, dur: 0.3, vol: 0.14, delay: d }]),
     noUtil:    [['t', { f0: 160, dur: 0.08, vol: 0.08 }]],
   };
 
@@ -144,6 +154,7 @@ window.Audio8 = (() => {
     snow:  { bpm: 116, lead: 'triangle', drums: true, prog: [[54, 57, 61], [50, 54, 57], [45, 49, 52], [52, 56, 59]] },
     lava:  { bpm: 146, lead: 'square', drums: true, prog: [[48, 51, 55], [44, 48, 51], [46, 50, 53], [43, 47, 50]] },
     sand:  { bpm: 128, lead: 'square', drums: true, prog: [[50, 53, 57], [51, 55, 58], [50, 53, 57], [48, 52, 55]] },
+    lab:   { bpm: 120, lead: 'triangle', drums: true, prog: [[52, 55, 59, 62], [48, 52, 55, 59], [50, 53, 57, 60], [47, 50, 54, 57]] },
     neon:  { bpm: 112, lead: 'sawtooth', drums: true, prog: [[45, 48, 52], [41, 45, 48], [48, 52, 55], [43, 47, 50]] },
   };
   const ARP = [0, 1, 2, 1, 0, 2, 1, 2, 0, 1, 2, 3, 2, 1, 0, 1];
@@ -175,8 +186,16 @@ window.Audio8 = (() => {
     }
   }
 
-  function setSfx(on) { st.sfx = on; save(); if (sfxBus) sfxBus.gain.setTargetAtTime(on ? 0.9 : 0, ac.currentTime, 0.02); }
-  function setMusic(on) { st.music = on; save(); if (musicBus) musicBus.gain.setTargetAtTime(on ? 0.2 : 0, ac.currentTime, 0.05); }
+  function apply() {
+    if (!ac) return;
+    master.gain.setTargetAtTime(st.master, ac.currentTime, 0.02);
+    sfxBus.gain.setTargetAtTime(sfxGain(), ac.currentTime, 0.02);
+    musicBus.gain.setTargetAtTime(musicGain(), ac.currentTime, 0.05);
+  }
+  function setSfx(on) { st.sfx = on; save(); apply(); }
+  function setMusic(on) { st.music = on; save(); apply(); }
+  // volume levels 0..1: 'master' | 'musicVol' | 'sfxVol'
+  function setVolume(kind, v) { st[kind] = Math.max(0, Math.min(1, +v || 0)); save(); apply(); }
 
-  return { unlock, play, setSong, setSfx, setMusic, state: st, get ready() { return !!ac && ac.state === 'running'; } };
+  return { unlock, play, setSong, setSfx, setMusic, setVolume, state: st, get ready() { return !!ac && ac.state === 'running'; } };
 })();

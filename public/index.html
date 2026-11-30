@@ -23,7 +23,7 @@
   input { font-family: inherit; font-size: 18px; font-weight: bold; padding: 12px 14px; width: 100%; box-sizing: border-box;
     background: rgba(0, 0, 0, 0.35); border: 2px solid rgba(255, 255, 255, 0.12); color: #fff; border-radius: 10px; outline: none; transition: border-color .15s; }
   input:focus { border-color: var(--blue); }
-  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 20px 0 16px; padding: 5px; background: rgba(0, 0, 0, 0.35); border-radius: 12px; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin: 20px 0 16px; padding: 5px; background: rgba(0, 0, 0, 0.35); border-radius: 12px; }
   .tabs button { font-family: inherit; font-size: 13px; font-weight: bold; padding: 10px; cursor: pointer; border: none; border-radius: 8px;
     background: transparent; color: var(--muted); letter-spacing: 1px; transition: background .15s, color .15s; }
   .tabs button.active { background: var(--gold); color: #1a1400; }
@@ -42,6 +42,43 @@
   .keys span { white-space: nowrap; }
   kbd { display: inline-block; min-width: 14px; padding: 2px 6px; margin-right: 3px; border-radius: 5px; background: #e8ecf4; color: #12141f;
     font-family: inherit; font-weight: bold; font-size: 11px; box-shadow: 0 2px 0 #8a91a6; }
+  button.alt { font-family: inherit; font-size: 15px; font-weight: bold; padding: 12px 20px; width: 100%; cursor: pointer; border: none; border-radius: 10px;
+    background: var(--gold); color: #1a1400; letter-spacing: 1px; box-shadow: 0 4px 0 #a88a1c; margin-bottom: 10px; transition: transform .08s, box-shadow .08s, filter .15s; }
+  button.alt:hover { filter: brightness(1.1); }
+  button.alt:active { transform: translateY(3px); box-shadow: 0 1px 0 #a88a1c; }
+  .check { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 12px; color: var(--muted); margin: -2px 0 12px; cursor: pointer; letter-spacing: 0; text-align: center; }
+  .check input { width: auto; margin: 0; accent-color: var(--green); }
+  #roomList { max-height: 210px; overflow-y: auto; text-align: left; margin-bottom: 10px; }
+  .room { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 9px; background: rgba(255,255,255,0.05); margin-bottom: 6px; cursor: pointer; border: 1px solid transparent; }
+  .room:hover { border-color: var(--blue); background: rgba(77,155,255,0.12); }
+  .room b { color: var(--gold); letter-spacing: 2px; font-size: 15px; }
+  .room .meta { flex: 1; font-size: 11px; color: var(--muted); line-height: 1.35; }
+  .room .meta span { color: var(--text); }
+  .room .cnt { font-size: 13px; font-weight: bold; }
+  .room.full { opacity: 0.45; cursor: default; }
+  .empty { color: var(--muted); font-size: 12px; text-align: center; padding: 18px 0; }
+  .smallbtn { font-family: inherit; font-size: 11px; font-weight: bold; padding: 6px 10px; cursor: pointer; border-radius: 7px; border: 1px solid var(--line);
+    background: rgba(255,255,255,0.06); color: var(--text); }
+  .smallbtn:hover { border-color: var(--blue); }
+  .gear { position: absolute; top: 14px; right: 14px; }
+
+  #settings { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 40; background: rgba(3, 4, 10, 0.6); }
+  #settings.open { display: flex; }
+  #setBox { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; padding: 22px 26px;
+    background: #0d0f1b; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); }
+  #setBox h2 { margin: 0 0 4px; font-size: 22px; color: #fff; letter-spacing: 2px; }
+  #setBox h3 { margin: 18px 0 8px; font-size: 11px; color: var(--muted); letter-spacing: 2px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  .srow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 14px; }
+  .srow .k { min-width: 120px; font-family: inherit; font-weight: bold; font-size: 14px; padding: 7px 12px; border-radius: 8px; cursor: pointer;
+    background: #e8ecf4; color: #12141f; border: none; box-shadow: 0 3px 0 #8a91a6; }
+  .srow .k.wait { background: var(--gold); animation: blink .6s infinite alternate; }
+  @keyframes blink { to { filter: brightness(0.75); } }
+  .srow input[type=range] { width: 200px; accent-color: var(--blue); padding: 0; }
+  .srow .val { width: 42px; text-align: right; color: var(--muted); font-size: 12px; }
+  .srow input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--green); padding: 0; }
+  .shint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .sbtns { display: flex; gap: 10px; margin-top: 20px; }
+  .sbtns button { flex: 1; }
   #connStatus { position: fixed; top: 10px; right: 12px; font-size: 12px; color: var(--text); z-index: 30;
     background: rgba(0, 0, 0, 0.75); padding: 5px 12px; border-radius: 8px; display: none; }
 </style>
@@ -49,17 +86,20 @@
 <body>
 <div id="connStatus"></div>
 <div id="joinOverlay">
-  <div id="joinBox">
+  <div id="joinBox" style="position: relative">
+    <button class="smallbtn gear" id="joinSettings" title="Cài đặt">⚙</button>
     <h1>PIXEL<br>BRAWL</h1>
-    <div class="sub">ONLINE · 2-8 NGƯỜI · 8 MAP</div>
+    <div class="sub">ONLINE · 2-8 NGƯỜI · 10 MAP · 3 CHẾ ĐỘ</div>
     <label for="nameInput">TÊN CỦA BẠN</label>
     <input id="nameInput" maxlength="14" placeholder="Nhập tên..." autocomplete="off">
     <div class="tabs">
       <button id="tabCreate" class="active">TẠO PHÒNG</button>
       <button id="tabJoin">VÀO PHÒNG</button>
+      <button id="tabList">CÔNG KHAI</button>
     </div>
     <div id="paneCreate" class="pane active">
       <div class="hint">Tạo phòng riêng rồi gửi mã / link cho bạn bè.</div>
+      <label class="check"><input type="checkbox" id="publicCheck"> Hiện trong danh sách phòng công khai</label>
       <button class="main" id="createBtn">TẠO PHÒNG MỚI ▶</button>
     </div>
     <div id="paneJoin" class="pane">
@@ -69,12 +109,40 @@
         <button class="main" id="joinBtn">VÀO ▶</button>
       </div>
     </div>
+    <div id="paneList" class="pane">
+      <button class="alt" id="quickBtn">⚡ CHƠI NHANH</button>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px">
+        <span class="hint" style="margin:0">Bấm vào phòng để vào.</span>
+        <button class="smallbtn" id="refreshBtn">↻ LÀM MỚI</button>
+      </div>
+      <div id="roomList"><div class="empty">Đang tải...</div></div>
+    </div>
     <div id="joinErr"></div>
     <div class="keys">
       <span><kbd>A</kbd><kbd>D</kbd> chạy</span>
       <span><kbd>W</kbd> nhảy ×2</span>
       <span><kbd>S</kbd> bắn (tự ngắm)</span>
       <span><kbd>F</kbd> kỹ năng / giữ nạp đạn</span>
+    </div>
+  </div>
+</div>
+<div id="settings">
+  <div id="setBox">
+    <h2>⚙ CÀI ĐẶT</h2>
+    <div class="shint">Lưu trên máy này. Esc để đóng.</div>
+    <h3>PHÍM ĐIỀU KHIỂN</h3>
+    <div id="keyRows"></div>
+    <div class="shint">Bấm vào ô rồi nhấn phím mới. Phím mũi tên / IJKL của bản gốc vẫn dùng được nếu không trùng. 1-4 (và 5-8) là chat nhanh.</div>
+    <h3>ÂM THANH</h3>
+    <div class="srow"><span>Âm lượng tổng</span><span><input type="range" id="volMaster" min="0" max="100"> <span class="val" id="volMasterV"></span></span></div>
+    <div class="srow"><span>Nhạc (M)</span><span><input type="checkbox" id="musicOn"> <input type="range" id="volMusic" min="0" max="100"> <span class="val" id="volMusicV"></span></span></div>
+    <div class="srow"><span>Hiệu ứng (N)</span><span><input type="checkbox" id="sfxOn"> <input type="range" id="volSfx" min="0" max="100"> <span class="val" id="volSfxV"></span></span></div>
+    <h3>HIỂN THỊ</h3>
+    <div class="srow"><span>Rung màn hình</span><input type="checkbox" id="shakeOn"></div>
+    <div class="srow"><span>Thông số mạng (F3)</span><input type="checkbox" id="netOn"></div>
+    <div class="sbtns">
+      <button class="smallbtn" id="setReset" style="padding:12px">KHÔI PHỤC MẶC ĐỊNH</button>
+      <button class="main" id="setClose">XONG</button>
     </div>
   </div>
 </div>

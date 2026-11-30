@@ -20,6 +20,8 @@ const SNAP_EVERY = 4;          // broadcast every 4 steps = 30 Hz
 const MIN_PLAYERS = 2;
 const SCOREBOARD_MIN_MS = 3000;  // the round result always stays up at least this long
 const AUTO_NEXT_MS = 6000;       // ...and the next round starts by itself after this
+const MATCH_OVER_MIN_MS = 3000, MATCH_OVER_AUTO_MS = 15000; // champion screen, then back to the lobby
+const EMOTES = 8, EMOTE_GAP_MS = 900;
 const GRACE_MS = 15000;        // keep a dropped player's slot (and character) this long
 const STARVE_STEPS = 15;       // no input for 125 ms -> step the player with keys released
 const MAX_BACKLOG = 30;        // never let more than 250 ms of input pile up
@@ -37,8 +39,8 @@ function genCode() {
   return code;
 }
 
-function createRoom() {
-  const room = { code: genCode(), slots: {}, host: null, nextPid: 1, ...PB.createGame() };
+function createRoom(isPublic) {
+  const room = { code: genCode(), slots: {}, host: null, nextPid: 1, public: !!isPublic, ...PB.createGame() };
   room.take = (p, draining) => takeInputs(room, p, draining);
   rooms.set(room.code, room);
   return room;
@@ -65,16 +67,45 @@ function ensureHost(room) { // the host is always a human; bots never run the ro
 }
 
 function lobbyPayload(room) {
+  const g = room.game;
   return {
-    code: room.code, state: room.game.state, mapIdx: room.game.mapIdx, host: room.host,
-    slots: slotsOf(room).map(s => ({ pid: s.pid, name: s.name, colorIdx: s.colorIdx, acc: s.acc, util: s.util, wins: s.wins || 0, kills: s.kills || 0, off: !!s.offlineAt, bot: !!s.bot, diff: s.diff })),
+    code: room.code, state: g.state, mapIdx: g.mapIdx, host: room.host, public: !!room.public,
+    mode: g.mode, target: g.target, timeLimit: g.timeLimit, teamWins: g.teamWins,
+    matchWinner: g.matchWinner, matchWinnerTeam: g.matchWinnerTeam,
+    slots: slotsOf(room).map(s => {
+      const st = g.stats[s.pid];
+      return {
+        pid: s.pid, name: s.name, colorIdx: s.colorIdx, acc: s.acc, util: s.util, wins: s.wins || 0, team: s.team || 1,
+        kills: st ? st.kills : 0, off: !!s.offlineAt, bot: !!s.bot, diff: s.diff,
+        st: st ? { shots: st.shots, hits: st.hits, dmg: Math.round(st.dmg), kills: st.kills, deaths: st.deaths, fav: PB.favGun(st) } : null,
+      };
+    }),
   };
+}
+
+// Put a newcomer on the smaller team.
+function pickTeam(room, except) {
+  const n = { 1: 0, 2: 0 };
+  for (const s of slotsOf(room)) if (s !== except) n[s.team || 1]++;
+  return n[1] <= n[2] ? 1 : 2;
+}
+
+// Public rooms for the room browser / quick play.
+function publicRooms() {
+  const out = [];
+  for (const r of rooms.values()) {
+    if (!r.public || !humanSlots(r).length) continue;
+    const host = r.slots[r.host];
+    out.push({ code: r.code, host: host ? host.name : '?', players: slotsOf(r).length, humans: humanSlots(r).length,
+      max: PB.MAX_ROOM_PLAYERS, state: r.game.state, mode: r.game.mode, map: PB.MAPS[r.game.mapIdx].name });
+  }
+  return out.sort((a, b) => (a.state === 'MENU' ? 0 : 1) - (b.state === 'MENU' ? 0 : 1) || b.humans - a.humans);
 }
 const emitLobby = room => io.to(room.code).emit('lobby', lobbyPayload(room));
 
 function goMenu(room) {
   const g = room.game;
-  g.state = 'MENU'; g.players = []; g.bullets = []; g.crates = []; g.shields = []; g.events = [];
+  g.state = 'MENU'; g.players = []; g.bullets = []; g.crates = []; g.shields = []; g.pickups = []; g.events = [];
 }
 
 function newSlot(room, socket, data) {
@@ -83,8 +114,9 @@ function newSlot(room, socket, data) {
     name: sanitizeName(data.name), colorIdx: freeColor(room, data.colorIdx),
     acc: PB.ACCESSORIES.includes(data.acc) ? data.acc : 'none',
     util: PB.UTIL_KEYS.includes(data.util) ? data.util : 'shield',
-    wins: 0, kills: 0, queue: [], lastRecvSeq: 0, starve: 0, offlineAt: 0, buffering: true, target: BUF_START, calm: 0,
+    wins: 0, queue: [], lastRecvSeq: 0, starve: 0, offlineAt: 0, buffering: true, target: BUF_START, calm: 0, lastEmote: 0,
   };
+  slot.team = pickTeam(room, slot);
   room.slots[slot.pid] = slot;
   return slot;
 }
@@ -110,10 +142,25 @@ io.on('connection', socket => {
 
   socket.on('createRoom', data => {
     if (socket.data.room) return;
-    const room = createRoom();
+    const room = createRoom(data && data.public);
     const slot = newSlot(room, socket, data || {});
     room.host = slot.pid;
     attach(socket, room, slot);
+  });
+
+  socket.on('listRooms', cb => { if (typeof cb === 'function') cb(publicRooms()); });
+
+  // Quick play: the fullest public lobby with room, else any public match with room, else a new public room.
+  socket.on('quickPlay', data => {
+    if (socket.data.room) return;
+    const pick = publicRooms().find(r => r.players < r.max || (r.state === 'MENU' && slotsOf(rooms.get(r.code)).some(s => s.bot)));
+    const room = pick ? rooms.get(pick.code) : null;
+    if (!room) { const r = createRoom(true); const slot = newSlot(r, socket, data || {}); r.host = slot.pid; return attach(socket, r, slot); }
+    if (slotsOf(room).length >= PB.MAX_ROOM_PLAYERS) {
+      const bot = slotsOf(room).reverse().find(x => x.bot);
+      if (bot) delete room.slots[bot.pid];
+    }
+    attach(socket, room, newSlot(room, socket, data || {}));
   });
 
   socket.on('joinRoom', data => {
@@ -182,6 +229,38 @@ io.on('connection', socket => {
     c.slot.util = PB.UTIL_KEYS[(PB.UTIL_KEYS.indexOf(c.slot.util) + (dir < 0 ? -1 : 1) + n) % n];
     emitLobby(c.room);
   });
+  socket.on('setMode', key => {
+    const c = ctx(socket); if (!c || !c.isHost || c.room.game.state !== 'MENU' || !PB.MODES[key]) return;
+    c.room.game.mode = key;
+    emitLobby(c.room);
+  });
+  socket.on('setTarget', dir => { // round wins (ffa/team) or minutes (dm)
+    const c = ctx(socket); if (!c || !c.isHost || c.room.game.state !== 'MENU') return;
+    const g = c.room.game, list = g.mode === 'dm' ? PB.TIME_LIMITS : PB.TARGETS, cur = g.mode === 'dm' ? g.timeLimit : g.target;
+    const i = Math.max(0, Math.min(list.length - 1, list.indexOf(cur) + (dir < 0 ? -1 : 1)));
+    if (g.mode === 'dm') g.timeLimit = list[i]; else g.target = list[i];
+    emitLobby(c.room);
+  });
+  socket.on('setPublic', on => {
+    const c = ctx(socket); if (!c || !c.isHost) return;
+    c.room.public = !!on;
+    emitLobby(c.room);
+  });
+  socket.on('setTeam', data => { // yourself, or (host) anyone in the lobby
+    const c = ctx(socket); if (!c || c.room.game.state !== 'MENU' || !data) return;
+    const t = data.team === 2 ? 2 : 1, target = data.pid != null && c.isHost ? c.room.slots[data.pid] : c.slot;
+    if (!target) return;
+    target.team = t;
+    emitLobby(c.room);
+  });
+  socket.on('emote', i => {
+    const c = ctx(socket); if (!c || !Number.isInteger(i) || i < 0 || i >= EMOTES) return;
+    const now = Date.now();
+    if (now - (c.slot.lastEmote || 0) < EMOTE_GAP_MS) return;
+    c.slot.lastEmote = now;
+    io.to(c.room.code).emit('emote', { pid: c.slot.pid, i });
+  });
+
   socket.on('addBot', () => {
     const c = ctx(socket); if (!c || !c.isHost || c.room.game.state !== 'MENU') return;
     const room = c.room;
@@ -189,10 +268,10 @@ io.on('connection', socket => {
     const used = new Set(slotsOf(room).map(s => s.name));
     const name = 'Bot ' + (BOTS.NAMES.find(n => !used.has('Bot ' + n)) || room.nextPid);
     const slot = {
-      pid: room.nextPid++, sid: null, token: '', bot: true, diff: 'normal', name,
+      pid: room.nextPid++, sid: null, token: '', bot: true, diff: 'normal', name, team: pickTeam(room),
       colorIdx: freeColor(room, -1), acc: PB.ACCESSORIES[Math.floor(Math.random() * PB.ACCESSORIES.length)],
       util: PB.UTIL_KEYS[Math.floor(Math.random() * PB.UTIL_KEYS.length)],
-      wins: 0, kills: 0, queue: [], lastRecvSeq: 0, starve: 0, offlineAt: 0,
+      wins: 0, queue: [], lastRecvSeq: 0, starve: 0, offlineAt: 0,
     };
     room.slots[slot.pid] = slot;
     emitLobby(room);
@@ -227,16 +306,19 @@ io.on('connection', socket => {
     if (!c.isHost) return socket.emit('notice', 'Chỉ chủ phòng mới được bắt đầu.');
     const on = onlineSlots(c.room);
     if (on.length < MIN_PLAYERS) return socket.emit('notice', 'Cần ít nhất ' + MIN_PLAYERS + ' người để bắt đầu.');
+    if (c.room.game.mode === 'team') {
+      const t1 = on.filter(s => (s.team || 1) === 1).length;
+      if (t1 === 0 || t1 === on.length) on.forEach((s, i) => { s.team = i % 2 ? 2 : 1; }); // one side empty: split evenly
+    }
     for (const s of on) { s.queue.length = 0; s.starve = 0; s.ai = null; }
-    for (const s of on) s.kills = 0;
     c.room.startMatch(on);
     emitLobby(c.room);
   });
   socket.on('nextRound', () => {
-    const c = ctx(socket); if (!c || c.room.game.state !== 'ROUND_OVER') return;
-    if (!c.isHost) return;
-    if (Date.now() - c.room.roundOverAt < SCOREBOARD_MIN_MS) return; // a stray key press can't skip the result
-    nextRound(c.room);
+    const c = ctx(socket); if (!c || !c.isHost) return;
+    const g = c.room.game;
+    if (g.state === 'ROUND_OVER' && Date.now() - c.room.roundOverAt >= SCOREBOARD_MIN_MS) nextRound(c.room); // a stray key can't skip the result
+    else if (g.state === 'MATCH_OVER' && Date.now() - c.room.matchOverAt >= MATCH_OVER_MIN_MS) { goMenu(c.room); emitLobby(c.room); }
   });
   socket.on('toMenu', () => {
     const c = ctx(socket); if (!c || c.room.game.state === 'MENU') return;
@@ -276,6 +358,8 @@ io.on('connection', socket => {
 });
 
 function nextRound(room) {
+  const decided = room.matchDecided(room.slots);
+  if (decided) { room.endMatch(decided); room.matchOverAt = Date.now(); emitLobby(room); return; }
   const on = onlineSlots(room);
   if (on.length < MIN_PLAYERS) { goMenu(room); emitLobby(room); return; }
   for (const s of on) { s.queue.length = 0; s.starve = 0; s.ai = null; }
@@ -333,9 +417,12 @@ function takeInputs(room, p, draining) {
 function broadcast(room) {
   const g = room.game;
   io.to(room.code).emit('s', {
-    k: g.tick, s: g.state, m: g.mapIdx, rn: g.roundNum, w: g.winner,
-    nx: g.state === 'ROUND_OVER' ? Math.max(0, AUTO_NEXT_MS - (Date.now() - room.roundOverAt)) / 1000 : 0,
-    sk: g.state === 'ROUND_OVER' && Date.now() - room.roundOverAt >= SCOREBOARD_MIN_MS ? 1 : 0,
+    k: g.tick, s: g.state, m: g.mapIdx, rn: g.roundNum, w: g.winner, wt: g.winnerTeam,
+    mo: g.mode, tg: g.target, tl: Math.round(g.timeLeft * 10) / 10, tw: [g.teamWins[1], g.teamWins[2]], pk: g.pickups.map(PB.encPickup),
+    nx: g.state === 'ROUND_OVER' ? Math.max(0, AUTO_NEXT_MS - (Date.now() - room.roundOverAt)) / 1000
+      : g.state === 'MATCH_OVER' ? Math.max(0, MATCH_OVER_AUTO_MS - (Date.now() - room.matchOverAt)) / 1000 : 0,
+    sk: (g.state === 'ROUND_OVER' && Date.now() - room.roundOverAt >= SCOREBOARD_MIN_MS) ||
+      (g.state === 'MATCH_OVER' && Date.now() - room.matchOverAt >= MATCH_OVER_MIN_MS) ? 1 : 0,
     cd: Math.round(g.countdown * 1000) / 1000, bn: Math.round(g.bannerT * 1000) / 1000, sh: Math.round(g.shake * 10) / 10,
     p: g.players.map(PB.encPlayer), b: g.bullets.map(PB.encBullet),
     c: g.crates.map(PB.encCrate), h: g.shields.map(PB.encShield), e: g.events,
@@ -358,15 +445,14 @@ function stepRoom(room) {
     goMenu(room); emitLobby(room);
     return;
   }
-  if (g.kills.length !== kills) {
-    for (const k of g.kills.splice(0)) { const s = room.slots[k.by]; if (s && k.by !== k.victim) s.kills = (s.kills || 0) + 1; }
-    emitLobby(room);
-  }
+  if (g.kills.length !== kills) { g.kills.length = 0; emitLobby(room); } // scoreboards show kills from game.stats
   if (before !== g.state) {
     if (g.state === 'ROUND_OVER') room.roundOverAt = Date.now();
+    if (g.state === 'MATCH_OVER') room.matchOverAt = Date.now();
     emitLobby(room);
   }
   if (g.state === 'ROUND_OVER' && Date.now() - room.roundOverAt >= AUTO_NEXT_MS) nextRound(room);
+  if (g.state === 'MATCH_OVER' && Date.now() - room.matchOverAt >= MATCH_OVER_AUTO_MS) { goMenu(room); emitLobby(room); }
   if (g.state !== 'MENU' && g.tick % SNAP_EVERY === 0) broadcast(room);
 }
 

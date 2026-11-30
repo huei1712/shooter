@@ -12,7 +12,7 @@ const DIFFS = {
 };
 const DIFF_KEYS = Object.keys(DIFFS);
 // distance each gun likes to fight at
-const RANGE = { pistol: 350, revolver: 450, smg: 230, rifle: 400, burst: 450, shotgun: 130, minigun: 300, flamer: 100, sniper: 650, railgun: 600, grenade: 380, rocket: 450 };
+const RANGE = { pistol: 350, revolver: 450, smg: 230, rifle: 400, burst: 450, shotgun: 130, minigun: 300, flamer: 100, sniper: 650, railgun: 600, grenade: 380, rocket: 450, frost: 320, boomerang: 300 };
 
 const solid = (map, c, r) => PB.tileAt(map, c, r) === 1;
 const standable = (map, c, r) => { const t = PB.tileAt(map, c, r); return t === 1 || t === 2; };
@@ -43,7 +43,7 @@ function decide(room, p, s, cfg) {
   const cx = p.x + PW / 2, cy = p.y + PH / 2;
   let target = null, td = Infinity;
   for (const o of g.players) {
-    if (o === p || !o.alive || PB.isCloaked(o)) continue;
+    if (o === p || !o.alive || PB.isCloaked(o) || (p.team && o.team === p.team)) continue;
     const d = Math.hypot(o.x + PW / 2 - cx, o.y + PH / 2 - cy);
     if (d < td) { td = d; target = o; }
   }
@@ -52,9 +52,18 @@ function decide(room, p, s, cfg) {
 
   if (Math.random() < cfg.idle) { ai.move = 0; ai.shoot = false; return; }
 
+  // pickups worth a detour: health when hurt, armor when bare, speed when close
+  let pick = null, pd = Infinity;
+  for (const k of g.pickups || []) {
+    const d = Math.hypot(k.x - cx, k.y - cy);
+    const want = k.kind === 'health' ? (p.hp < 60 ? 700 : 0) : k.kind === 'armor' ? (p.armor < 20 ? 400 : 0) : 280;
+    if (d < want && d < pd) { pd = d; pick = k; }
+  }
+
   // where to go
   let goalX = cx, goalY = cy;
-  if (crate && (cd < 320 || (p.gun === 'pistol' && cd < 800))) { goalX = crate.x; goalY = crate.y; }
+  if (pick) { goalX = pick.x; goalY = pick.y; }
+  else if (crate && (cd < 320 || (p.gun === 'pistol' && cd < 800))) { goalX = crate.x; goalY = crate.y; }
   else if (target) {
     const pref = RANGE[p.gun] || 350, dx = target.x + PW / 2 - cx;
     if (Math.abs(dx) > pref + 70) goalX = target.x + PW / 2;

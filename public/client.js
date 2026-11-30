@@ -8,7 +8,7 @@
 // =====================================================================
 const PBW = window.PB;
 const { W, H, TILE, COLS, ROWS, PW, PH, MAX_HP, STEP, GUNS, UTILS, UTIL_KEYS, THEMES, MAPS, COLORS, ACCESSORIES, ACC_NAMES,
-  TAP_MAX, RELOAD_HOLD, LOW_AMMO, JUMP_BUFFER, IN, MAX_ROOM_PLAYERS } = PBW;
+  TAP_MAX, RELOAD_HOLD, LOW_AMMO, JUMP_BUFFER, IN, MAX_ROOM_PLAYERS, MODES, MODE_KEYS, TEAMS, PICKUPS, MAX_ARMOR } = PBW;
 const { clamp, rand, rng, tileAt, angLerp } = PBW;
 
 const canvas = document.getElementById('game');
@@ -284,6 +284,13 @@ function bakeMap(m) {
         const d = 8 + (h % 14);
         g.beginPath(); g.moveTo(x, y + TILE); g.lineTo(x + TILE, y + TILE); g.lineTo(x + TILE / 2 + (h % 7) - 3, y + TILE + d); g.closePath(); g.fill();
       }
+      if (m.padSet && m.padSet.has(r * COLS + cc)) { // jump pad: spring + glowing plate
+        g.fillStyle = '#2a2e3c'; g.fillRect(x + 3, y - 7, 26, 7);
+        g.strokeStyle = '#9aa0ac'; g.lineWidth = 2; g.beginPath();
+        for (let i = 0; i <= 4; i++) g.lineTo(x + 8 + i * 4, y - (i % 2 ? 2 : 6));
+        g.stroke();
+        g.fillStyle = '#4dff88'; g.fillRect(x + 1, y - 10, 30, 4); g.fillStyle = '#b8ffd0'; g.fillRect(x + 1, y - 10, 30, 1);
+      }
     } else if (v === 2) {
       g.drawImage(T.plat, x, y);
       g.fillStyle = rgb(th.plat, -50);
@@ -391,6 +398,11 @@ function sfxFor(ev) {
     case 'pickup': Audio8.play('pickup', { pan, vol: own ? 1 : 0.6 }); break;
     case 'crate': Audio8.play('crate', { pan }); break;
     case 'jet': Audio8.play('jet', { pan, vol: own ? 1 : 0.6, throttle: 0.07, key: 'jet' + ev.pid }); break;
+    case 'pk': Audio8.play('pk', { pan, vol: own ? 1 : 0.6 }); break;
+    case 'pad': Audio8.play('pad', { pan, vol: own ? 1 : 0.6, throttle: 0.1, key: 'pad' + ev.pid }); break;
+    case 'tp': Audio8.play('tp', { pan, vol: own ? 1 : 0.6, throttle: 0.2, key: 'tp' + ev.pid }); break;
+    case 'frost': Audio8.play('frost', { pan, throttle: 0.08, key: 'frost' }); break;
+    case 'catch': if (own) Audio8.play('catch', { pan }); break;
   }
 }
 
@@ -439,6 +451,25 @@ function applyEvent(ev, dx = 0, dy = 0) {
     case 'smoke': addP({ type: 'smoke', x: ev.x, y: ev.y, vx: rand(-20, 20), vy: rand(-30, 0), size: rand(3, 6), life: rand(0.3, 0.6), color: '#bbbbbb' }); break;
     case 'dot': addP({ x: ev.x, y: ev.y, life: 0.15, size: 3, color: ev.color, shrink: true }); break;
     case 'beam': addP({ type: 'beam', x: 0, y: 0, pts: ev.pts, life: 0.3, color: ev.color }); break;
+    case 'pk': {
+      const P = PICKUPS[ev.kind];
+      addP({ type: 'ring', x: ev.x, y: ev.y, r0: 6, r1: 40, life: 0.35, color: P.color });
+      for (let i = 0; i < 12; i++) addP({ x: ev.x, y: ev.y, vx: rand(-160, 160), vy: rand(-220, 40), grav: 500, life: rand(0.3, 0.6), size: 3, color: P.color, shrink: true });
+      addP({ type: 'text', x: ev.x, y: ev.y - 22, vy: -50, life: 0.9, text: P.name, color: P.color, size: 14 });
+      break;
+    }
+    case 'pad':
+      addP({ type: 'ring', x: ev.x, y: ev.y - 6, r0: 4, r1: 30, life: 0.3, color: '#4dff88' });
+      for (let i = 0; i < 6; i++) addP({ x: ev.x + rand(-12, 12), y: ev.y - 6, vx: rand(-40, 40), vy: rand(-260, -120), life: 0.35, size: 3, color: '#b8ffd0', shrink: true });
+      break;
+    case 'tp':
+      addP({ type: 'ring', x: ev.x, y: ev.y, r0: 30, r1: 4, life: 0.3, color: ev.color });
+      for (let i = 0; i < 14; i++) { const a = rand(0, Math.PI * 2); addP({ x: ev.x + Math.cos(a) * 18, y: ev.y + Math.sin(a) * 24, vx: Math.cos(a) * 90, vy: Math.sin(a) * 90, life: 0.4, size: 3, color: ev.color, shrink: true }); }
+      break;
+    case 'frost':
+      for (let i = 0; i < 5; i++) addP({ x: ev.x, y: ev.y, vx: rand(-90, 90), vy: rand(-90, 60), life: rand(0.2, 0.4), size: rand(2, 4), color: i % 2 ? '#9ef0ff' : '#ffffff', shrink: true });
+      break;
+    case 'catch': sparks(ev.x, ev.y, '#ffb84d', 5); break;
   }
 }
 
@@ -484,6 +515,12 @@ function drawGunShape(key, loaded, spin = 0) {
       F(10, -4, 14, 7, '#5a6646'); F(10, -4, 14, 2, '#76845c'); F(22, -5, 3, 9, '#2a2a2a'); F(4, 5, 3, 5, '#2a2a2a');
       if (loaded) F(25, -2, 2, 3, '#a6e05a');
       break;
+    case 'frost':
+      F(-6, -2, 7, 5, '#2b3a4a'); F(1, -4, 18, 7, '#3d5a73'); F(1, -4, 18, 2, '#5f87a8'); F(19, -2, 7, 3, '#20303c');
+      F(4, -1, 14, 1, loaded ? '#9ef0ff' : '#2a4a55'); F(8, 3, 4, 6, '#20303c'); F(25, -3, 2, 5, '#9ef0ff'); break;
+    case 'boomerang':
+      if (loaded) { F(4, -9, 4, 10, '#ffb84d'); F(4, -2, 12, 4, '#ffb84d'); F(5, -8, 1, 8, '#a8641f'); }
+      F(2, 1, 4, 6, '#6a3f1f'); break;
     case 'pistol':
       F(2, -3, 13, 5, '#5b5f6a'); F(2, -3, 15, 2, '#8a8f9c'); F(4, 1, 4, 6, '#3b2a1d'); F(15, -3, 2, 2, '#2a2a2a'); break;
     case 'smg':
@@ -613,6 +650,12 @@ function drawPlayer(p, idx, info, isMe) {
   }
   ctx.globalAlpha = 1;
 
+  if (p.slowT > 0) { // Frost slow: icy tint + drifting flakes
+    ctx.fillStyle = `rgba(158,240,255,${0.18 + 0.08 * Math.sin(time * 8)})`; ctx.fillRect(p.x - 2, p.y - 2, PW + 4, PH + 4);
+    if (Math.random() < 0.25) addP({ x: p.x + rand(0, PW), y: p.y + rand(0, PH), vy: rand(10, 40), life: 0.4, size: 2, color: '#e0fbff', shrink: true });
+  }
+  if (p.speedT > 0 && Math.abs(p.vx) > 120 && Math.random() < 0.5) // speed boost: yellow streaks
+    addP({ x: cx - Math.sign(p.vx) * 10, y: p.y + rand(6, PH - 4), vx: -p.vx * 0.2, life: 0.18, size: 3, color: '#ffe04d', shrink: true });
   if (p.frozen > 0) {
     ctx.fillStyle = 'rgba(160,225,255,0.35)'; ctx.fillRect(p.x - 5, p.y - 4, PW + 10, PH + 6);
     ctx.strokeStyle = 'rgba(220,245,255,0.9)'; ctx.lineWidth = 2; ctx.strokeRect(p.x - 5, p.y - 4, PW + 10, PH + 6);
@@ -660,8 +703,15 @@ function drawPlayer(p, idx, info, isMe) {
   const hx = p.x + PW / 2, hy = p.y - 10;
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(hx - 15, hy - 1, 30, 5);
   ctx.fillStyle = info.color; ctx.fillRect(hx - 14, hy, 28 * p.hp / MAX_HP, 3);
+  if (p.armor > 0) { ctx.fillStyle = PICKUPS.armor.color; ctx.fillRect(hx - 14, hy + 4, 28 * p.armor / MAX_ARMOR, 2); }
   ctx.font = 'bold 11px "Courier New", monospace'; ctx.textAlign = 'center';
+  if (p.team) { // team tag: coloured underline + chevron so allies read at a glance
+    const tc = TEAMS[p.team].color, nw = ctx.measureText(info.name).width;
+    ctx.fillStyle = tc; ctx.fillRect(hx - nw / 2 - 2, hy - 3, nw + 4, 2);
+    ctx.beginPath(); ctx.moveTo(hx - nw / 2 - 10, hy - 11); ctx.lineTo(hx - nw / 2 - 5, hy - 7); ctx.lineTo(hx - nw / 2 - 10, hy - 3); ctx.closePath(); ctx.fill();
+  }
   ctx.fillStyle = info.color; ctx.fillText(info.name, hx, hy - 4);
+  drawEmote(p.id, hx, p.y - (isMe ? 84 : 40));
   if (p.reload > 0) {
     const t = 1 - p.reload / g.reload;
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(hx - 15, hy - 20, 30, 4);
@@ -674,6 +724,72 @@ function drawPlayer(p, idx, info, isMe) {
     ctx.stroke(); ctx.fill();
     txt('BẠN', hx, tip - 13, 16, '#ffffff');
   }
+}
+
+// Speech bubble for a quick-chat emote (keys 1-4, plus 5-8 extras).
+const EMOTES = ['GG!', 'Haha', 'Cẩn thận!', 'Ez', 'Xin lỗi', 'Cứu!', 'Đẹp!', '😡'];
+const emotes = new Map(); // pid -> { i, t }
+function drawEmote(pid, x, y) {
+  const e = emotes.get(pid);
+  if (!e) return;
+  const age = time - e.t;
+  if (age > 2.4) { emotes.delete(pid); return; }
+  const a = Math.min(1, (2.4 - age) / 0.3), pop = Math.min(1, age / 0.12);
+  ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y - (1 - pop) * 6); ctx.scale(0.7 + 0.3 * pop, 0.7 + 0.3 * pop);
+  ctx.font = 'bold 14px "Courier New", monospace';
+  const s = EMOTES[e.i] || '?', w = ctx.measureText(s).width + 18;
+  rr(-w / 2, -26, w, 24, 8); ctx.fillStyle = '#ffffff'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-6, -3); ctx.lineTo(6, -3); ctx.lineTo(0, 5); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#12141f'; ctx.textAlign = 'center'; ctx.fillText(s, 0, -9);
+  ctx.restore();
+}
+
+// Teleporter portals, jump-pad arrows and moving platforms (drawn at the render tick).
+function drawMechanics(map, rt) {
+  for (const tp of map.teleporters) for (const end of [tp.a, tp.b]) {
+    const x = end[0] * TILE + TILE / 2, y = end[1] * TILE - TILE;
+    ctx.save(); ctx.translate(x, y); ctx.globalCompositeOperation = 'lighter';
+    const rg = ctx.createRadialGradient(0, 0, 2, 0, 0, 30);
+    rg.addColorStop(0, hexA(tp.color, 0.5)); rg.addColorStop(1, hexA(tp.color, 0));
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.ellipse(0, 0, 18, 30, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = tp.color; ctx.lineWidth = 3;
+    for (let k = 0; k < 3; k++) { const a0 = time * 4 + k * 2.1; ctx.beginPath(); ctx.ellipse(0, 0, 14 - k * 3, 27 - k * 6, 0, a0, a0 + 2.3); ctx.stroke(); }
+    ctx.restore();
+  }
+  for (const [c, r] of map.pads || []) { // bouncing arrows over jump pads
+    const x = c * TILE + TILE / 2, y = r * TILE - 18 - ((time * 40) % 18);
+    ctx.globalAlpha = 0.35 + 0.35 * Math.sin(time * 6);
+    ctx.strokeStyle = '#4dff88'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x - 7, y + 5); ctx.lineTo(x, y - 2); ctx.lineTo(x + 7, y + 5); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  for (const mv of map.movers) {
+    const p = PBW.moverPos(mv, rt), w = mv.w * TILE, cx0 = mv.c * TILE + w / 2, cy0 = mv.r * TILE + 6;
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 2; ctx.setLineDash([4, 6]); ctx.beginPath();
+    if (mv.axis === 'x') { ctx.moveTo(cx0 - mv.amp * TILE, cy0); ctx.lineTo(cx0 + mv.amp * TILE, cy0); }
+    else { ctx.moveTo(cx0, cy0 - mv.amp * TILE); ctx.lineTo(cx0, cy0 + mv.amp * TILE); }
+    ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(p.x + 6, p.y + 8, w, 12);
+    for (let i = 0; i < mv.w; i++) ctx.drawImage(map.tex.plat, p.x + i * TILE, p.y);
+    ctx.fillStyle = '#ffd84a'; ctx.fillRect(p.x, p.y + 10, w, 2);
+    ctx.fillStyle = Math.floor(time * 3) % 2 ? '#ffe680' : '#c8a020'; ctx.fillRect(p.x + 3, p.y + 3, 4, 4); ctx.fillRect(p.x + w - 7, p.y + 3, 4, 4);
+  }
+}
+
+function drawPickup(k) {
+  const P = PICKUPS[k.kind], pop = Math.min(1, k.t / 0.25), y = k.y + Math.sin(time * 3 + k.x) * 3, pulse = 0.5 + 0.5 * Math.sin(time * 5);
+  ctx.save(); ctx.translate(k.x, y); ctx.scale(pop, pop);
+  ctx.globalAlpha = 0.2 + 0.15 * pulse; ctx.fillStyle = P.color;
+  ctx.beginPath(); ctx.arc(0, 0, 20 + pulse * 4, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
+  rr(-12, -12, 24, 24, 6); ctx.fillStyle = '#151824'; ctx.fill(); ctx.strokeStyle = P.color; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = P.color;
+  if (k.kind === 'health') { ctx.fillRect(-3, -8, 6, 16); ctx.fillRect(-8, -3, 16, 6); }
+  else if (k.kind === 'armor') {
+    ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(8, -5); ctx.lineTo(6, 4); ctx.lineTo(0, 9); ctx.lineTo(-6, 4); ctx.lineTo(-8, -5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(-1, -5, 2, 9);
+  } else { ctx.beginPath(); ctx.moveTo(2, -9); ctx.lineTo(-6, 1); ctx.lineTo(-1, 1); ctx.lineTo(-3, 9); ctx.lineTo(6, -2); ctx.lineTo(1, -2); ctx.closePath(); ctx.fill(); }
+  ctx.restore();
 }
 
 function drawCrate(c) {
@@ -714,6 +830,14 @@ function drawBullets(bullets) {
       ctx.restore();
       continue;
     }
+    if (b.gun === 'boomerang') {
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.age * 18);
+      ctx.fillStyle = '#ffb84d'; ctx.fillRect(-10, -2, 10, 4); ctx.fillRect(-2, -10, 4, 10);
+      ctx.fillStyle = '#a8641f'; ctx.fillRect(-10, 1, 10, 1); ctx.fillRect(1, -10, 1, 10);
+      ctx.restore();
+      continue;
+    }
+    if (b.gun === 'frost' && Math.random() < 0.3) addP({ x: b.x, y: b.y, vx: rand(-20, 20), vy: rand(-20, 20), life: 0.25, size: 2, color: '#e0fbff', shrink: true });
     if (b.gun === 'grenade') {
       ctx.fillStyle = '#1e2a14'; ctx.fillRect(b.x - 6, b.y - 6, 12, 12);
       ctx.fillStyle = '#4f6b34'; ctx.fillRect(b.x - 5, b.y - 5, 10, 10);
@@ -892,7 +1016,7 @@ function drawHudPanel(p, info, isMe, x, y, w) {
   ctx.globalAlpha = p.alive ? 1 : 0.45;
   rr(0, 0, w, HUD_H, 9); ctx.fillStyle = 'rgba(9,11,20,0.8)'; ctx.fill();
   ctx.strokeStyle = isMe ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.08)'; ctx.lineWidth = isMe ? 2 : 1; ctx.stroke();
-  ctx.fillStyle = info.color; ctx.fillRect(0, 10, 3, HUD_H - 20);
+  ctx.fillStyle = p.team ? TEAMS[p.team].color : info.color; ctx.fillRect(0, 10, p.team ? 5 : 3, HUD_H - 20);
   rr(8, 8, 36, 46, 6); ctx.fillStyle = hexA(info.color, 0.12); ctx.fill();
   drawSprite(info, 26, 52, 1, p.id);
 
@@ -900,7 +1024,10 @@ function drawHudPanel(p, info, isMe, x, y, w) {
   ctx.font = 'bold 13px "Courier New", monospace';
   let nx = 52 + ctx.measureText(info.name).width + 6;
   if (isMe) nx += pillText(nx, 18, 'BẠN', '#ffffff', '#0a0b12', 10) + 4;
-  if (info.wins) { txt('★' + info.wins, nx, 19, 12, '#ffd84a', 'left'); }
+  if (newest && newest.mode === 'dm') { nx += pillText(nx, 18, '☠ ' + (info.kills || 0), 'rgba(255,120,120,0.25)', '#ffb0b0', 10) + 4; }
+  else if (info.wins) { txt('★' + info.wins, nx, 19, 12, '#ffd84a', 'left'); ctx.font = 'bold 12px "Courier New", monospace'; nx += ctx.measureText('★' + info.wins).width + 6; }
+  if (p.speedT > 0) nx += pillText(nx, 18, '⚡' + Math.ceil(p.speedT), 'rgba(255,224,77,0.25)', '#ffe04d', 10) + 4;
+  if (p.slowT > 0) pillText(nx, 18, '❄', 'rgba(158,240,255,0.25)', '#9ef0ff', 10);
   if (info.off) txt('offline', w - 10, 19, 10, '#ff8a8a', 'right');
   else txt(g.name.toUpperCase(), w - 10, 19, 11, g.color, 'right');
 
@@ -908,7 +1035,8 @@ function drawHudPanel(p, info, isMe, x, y, w) {
   bar(52, 26, bw, 9, 0, '#000');
   if (p.hpLag > 0) { rr(52, 26, Math.max(9, bw * p.hpLag / MAX_HP), 9, 4.5); ctx.fillStyle = '#ffffff'; ctx.fill(); }
   if (p.hp > 0) { rr(52, 26, Math.max(9, bw * p.hp / MAX_HP), 9, 4.5); ctx.fillStyle = info.color; ctx.fill(); }
-  txt(p.alive ? `${Math.ceil(p.hp)} HP` : 'DEAD', w - 10, 35, 12, !p.alive ? '#ff6060' : p.hp < 30 ? '#ff7070' : '#ffffff', 'right');
+  if (p.armor > 0) { ctx.fillStyle = PICKUPS.armor.color; ctx.fillRect(52, 36, bw * p.armor / MAX_ARMOR, 2); }
+  txt(!p.alive && p.respawnT > 0 ? `HỒI ${p.respawnT.toFixed(1)}s` : p.alive ? `${Math.ceil(p.hp)}${p.armor > 0 ? '+' + Math.ceil(p.armor) : ''} HP` : 'DEAD', w - 10, 35, 12, !p.alive ? '#ff6060' : p.hp < 30 ? '#ff7070' : '#ffffff', 'right');
 
   drawAmmoIcon(g.ammo, 52, 39);
   txt(`${p.mag}/∞`, 68, 53, 12, p.reload > 0 || p.mag === 0 ? '#ff7070' : '#ffffff', 'left');
@@ -931,15 +1059,17 @@ function drawHUD(players, snap) {
   const L = hudLayout(players.length);
   players.forEach((p, i) => drawHudPanel(p, infoFor(p.id), p.id === myPid, L.pos[i].x, L.pos[i].y, L.pw));
   hudBottom = L.bottom;
+  drawModeBar(snap);
 
   const fade = ctx.createLinearGradient(0, H - 40, 0, H);
   fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, 'rgba(0,0,0,0.55)');
   ctx.fillStyle = fade; ctx.fillRect(0, H - 40, W, 40);
-  txt(`ROUND ${snap.roundNum}  ·  ${MAPS[snap.mapIdx].name.toUpperCase()}`, 20, H - 12, 13, '#cfd6e6', 'left');
+  txt(`${snap.mode === 'dm' ? 'DEATHMATCH' : 'ROUND ' + snap.roundNum}  ·  ${MAPS[snap.mapIdx].name.toUpperCase()}`, 20, H - 12, 13, '#cfd6e6', 'left');
   txt(`PHÒNG ${myRoomCode || ''}  ·  ${ping}ms`, W / 2 + 40, H - 12, 12, ping > 150 ? '#ff9a6a' : '#8890a4', 'right');
   uiButton(W / 2 + 56, H - 31, 104, 24, 'RỜI PHÒNG',
     { size: 11, fill: 'rgba(0,0,0,0.5)', stroke: 'rgba(255,120,120,0.45)', text: '#ff9a9a', hover: '#ff5a5a', hoverText: '#ffffff' },
     () => leaveRoom(curState === 'PLAYING'));
+  uiButton(W / 2 + 166, H - 31, 34, 24, '⚙', { size: 13, fill: 'rgba(0,0,0,0.5)', stroke: 'rgba(255,255,255,0.3)' }, openSettings);
   if (isHost()) txt('ESC: MAP SELECT', W - 20, H - 12, 13, '#cfd6e6', 'right');
 
   for (const p of players) { // off-screen (above) markers
@@ -948,6 +1078,41 @@ function drawHUD(players, snap) {
     ctx.fillStyle = infoFor(p.id).color;
     ctx.beginPath(); ctx.moveTo(x, hudBottom + 2); ctx.lineTo(x - 8, hudBottom + 16); ctx.lineTo(x + 8, hudBottom + 16); ctx.closePath(); ctx.fill();
   }
+}
+
+// Mode status under the HUD: team score, first-to-N, deathmatch clock.
+const fmtTime = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function drawModeBar(snap) {
+  const y = hudBottom + 2;
+  ctx.font = 'bold 13px "Courier New", monospace';
+  if (snap.mode === 'team') {
+    const [r, b] = [snap.teamWins[0] || 0, snap.teamWins[1] || 0];
+    rr(W / 2 - 150, y, 300, 28, 14); ctx.fillStyle = 'rgba(8,10,18,0.82)'; ctx.fill();
+    rr(W / 2 - 150, y, 110, 28, 14); ctx.fillStyle = hexA(TEAMS[1].color, 0.3); ctx.fill();
+    rr(W / 2 + 40, y, 110, 28, 14); ctx.fillStyle = hexA(TEAMS[2].color, 0.3); ctx.fill();
+    txt(`${TEAMS[1].name} ${r}`, W / 2 - 95, y + 19, 14, TEAMS[1].color);
+    txt(`${b} ${TEAMS[2].name}`, W / 2 + 95, y + 19, 14, TEAMS[2].color);
+    txt(`CHẠM ${snap.target}`, W / 2, y + 19, 11, '#cfd6e6');
+  } else if (snap.mode === 'dm') {
+    const el = Math.max(0, (performance.now() - snap.at) / 1000);
+    const left = Math.max(0, snap.timeLeft - (snap.state === 'PLAYING' && snap.countdown <= 0 ? el : 0));
+    const hurry = left < 15 && snap.state === 'PLAYING';
+    rr(W / 2 - 90, y, 180, 30, 15); ctx.fillStyle = hurry ? 'rgba(80,10,14,0.88)' : 'rgba(8,10,18,0.82)'; ctx.fill();
+    txt(fmtTime(Math.ceil(left)), W / 2, y + 22, 20, hurry && Math.floor(time * 4) % 2 ? '#ff6a6a' : '#ffffff');
+  } else {
+    rr(W / 2 - 80, y, 160, 24, 12); ctx.fillStyle = 'rgba(8,10,18,0.72)'; ctx.fill();
+    txt(`CHẠM ${snap.target} ★`, W / 2, y + 17, 12, '#ffd84a');
+  }
+  hudBottom = y + 30;
+}
+
+// Big centred respawn countdown for your own character in deathmatch.
+function drawRespawn(players) {
+  const me = players.find(p => p.id === myPid);
+  if (!me || me.alive || !(me.respawnT > 0)) return;
+  rr(W / 2 - 150, H / 2 - 40, 300, 70, 14); ctx.fillStyle = 'rgba(8,10,18,0.75)'; ctx.fill();
+  txt('BẠN ĐÃ BỊ HẠ', W / 2, H / 2 - 12, 16, '#ff8a8a');
+  txt(`HỒI SINH SAU ${me.respawnT.toFixed(1)}s`, W / 2, H / 2 + 16, 18, '#ffffff');
 }
 
 // ---- kill feed (top right) ----
@@ -985,9 +1150,12 @@ function drawRoundOver(snap) {
   const pw = 580, ph = 206 + rows.length * 46, px = (W - pw) / 2, py = Math.max(16, (H - ph) / 2 - 10);
   panel(px, py, pw, ph);
   const wi = snap.winner != null ? infoFor(snap.winner) : null;
-  if (wi) { drawCrown(W / 2 - 21, py + 18, 6); txt(`${wi.name} THẮNG!`, W / 2, py + 84, 34, wi.color); }
+  if (snap.mode === 'team' && snap.winnerTeam) {
+    const T = TEAMS[snap.winnerTeam]; drawCrown(W / 2 - 21, py + 18, 6); txt(`ĐỘI ${T.name} THẮNG!`, W / 2, py + 84, 34, T.color);
+  } else if (wi && snap.mode !== 'team') { drawCrown(W / 2 - 21, py + 18, 6); txt(`${wi.name} THẮNG!`, W / 2, py + 84, 34, wi.color); }
   else txt('HOÀ!', W / 2, py + 76, 34, '#ffffff');
-  txt(`VÒNG ${snap.roundNum}  ·  ${MAPS[snap.mapIdx].name.toUpperCase()}`, W / 2, py + 106, 12, '#8890a4');
+  const sc = snap.mode === 'team' ? `ĐỎ ${snap.teamWins[0]} - ${snap.teamWins[1]} XANH  ·  ` : '';
+  txt(`VÒNG ${snap.roundNum}  ·  ${sc}AI ĐẠT ${snap.target} ★ TRƯỚC SẼ VÔ ĐỊCH`, W / 2, py + 106, 12, '#8890a4');
   const hy = py + 136;
   txt('NGƯỜI CHƠI', px + 84, hy, 11, '#6a7186', 'left');
   txt('THẮNG', px + pw - 120, hy, 11, '#6a7186', 'center');
@@ -996,6 +1164,7 @@ function drawRoundOver(snap) {
     const info = infoFor(s.pid), y = hy + 10 + i * 46, isMe = s.pid === myPid;
     rr(px + 16, y, pw - 32, 40, 8); ctx.fillStyle = isMe ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.04)'; ctx.fill();
     txt(String(i + 1), px + 36, y + 26, 16, i === 0 ? '#ffd84a' : '#8890a4');
+    if (snap.mode === 'team' && s.team) { ctx.fillStyle = TEAMS[s.team].color; ctx.fillRect(px + 16, y + 6, 4, 28); }
     drawSprite(info, px + 64, y + 38, 0.75, s.pid);
     txt(info.name + (isMe ? ' (BẠN)' : ''), px + 84, y + 26, 15, info.color, 'left');
     if (s.pid === snap.winner) drawCrown(px + 84 + (ctx.measureText(info.name + (isMe ? ' (BẠN)' : '')).width) + 10, y + 12, 2);
@@ -1010,6 +1179,67 @@ function drawRoundOver(snap) {
   const skip = snap.canSkip || left <= 3;
   txt(isHost() ? (skip ? 'ENTER: vào luôn     ESC: về phòng chờ' : 'ESC: về phòng chờ') : `chủ phòng: ${infoFor(lobby.host).name}`,
     W / 2, py + ph - 12, 11, '#8890a4');
+}
+
+// Match over: podium + per-player stats (K/D, damage, accuracy, favourite gun).
+let confetti = [];
+function drawMatchOver(snap) {
+  ctx.fillStyle = 'rgba(3,4,10,0.72)'; ctx.fillRect(0, 0, W, H);
+  const team = snap.mode === 'team', wt = lobby.matchWinnerTeam, wp = lobby.matchWinner;
+  const champColor = team && wt ? TEAMS[wt].color : wp != null ? infoFor(wp).color : '#ffd84a';
+  if (confetti.length < 120 && Math.random() < 0.8)
+    confetti.push({ x: rand(0, W), y: -10, vx: rand(-30, 30), vy: rand(60, 140), r: rand(0, 6), c: [champColor, '#ffd84a', '#ffffff', '#ff6ac8'][confetti.length % 4] });
+  for (const c of confetti) { c.x += c.vx / 60; c.y += c.vy / 60; c.r += 0.08; ctx.fillStyle = c.c; ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.r); ctx.fillRect(-4, -2, 8, 4); ctx.restore(); }
+  confetti = confetti.filter(c => c.y < H + 10);
+
+  const rows = lobby.slots.slice().sort((a, b) => team ? ((b.team === wt) - (a.team === wt)) || ((b.st ? b.st.kills : 0) - (a.st ? a.st.kills : 0))
+    : (b.pid === wp) - (a.pid === wp) || (snap.mode === 'dm' ? 0 : (b.wins - a.wins)) || ((b.st ? b.st.kills : 0) - (a.st ? a.st.kills : 0)));
+  const rowH = rows.length > 6 ? 34 : 38, pw = 900, ph = 326 + rows.length * rowH, px = (W - pw) / 2, py = Math.max(4, (H - ph) / 2);
+  panel(px, py, pw, ph);
+  txt('VÔ ĐỊCH', W / 2, py + 32, 16, '#ffd84a');
+  const bounce = Math.sin(time * 3) * 3;
+  if (team && wt) {
+    const mem = lobby.slots.filter(s => s.team === wt);
+    drawCrown(W / 2 - 21, py + 40 + bounce, 6);
+    mem.forEach((s, i) => drawSprite(infoFor(s.pid), W / 2 + (i - (mem.length - 1) / 2) * 64, py + 182, 2, s.pid, true));
+    txt(`ĐỘI ${TEAMS[wt].name}`, W / 2, py + 220, 30, TEAMS[wt].color);
+  } else if (wp != null) {
+    const info = infoFor(wp);
+    drawCrown(W / 2 - 21, py + 40 + bounce, 6);
+    drawSprite(info, W / 2, py + 186, 2.1, wp, true);
+    txt(info.name + (wp === myPid ? ' (BẠN)' : ''), W / 2, py + 220, 30, info.color);
+  } else txt('HOÀ!', W / 2, py + 150, 40, '#ffffff');
+  const sub = snap.mode === 'dm' ? 'NHIỀU K.O. NHẤT KHI HẾT GIỜ' : team ? `ĐỎ ${snap.teamWins[0]} - ${snap.teamWins[1]} XANH` : `ĐẠT ${snap.target} ★ TRƯỚC`;
+  txt(sub + '  ·  ' + MAPS[snap.mapIdx].name.toUpperCase(), W / 2, py + 242, 12, '#8890a4');
+
+  const hy = py + 270, cols = [['K.O.', 470], ['CHẾT', 540], ['SÁT THƯƠNG', 630], ['CHÍNH XÁC', 730], ['SÚNG HAY DÙNG', 830]];
+  txt('NGƯỜI CHƠI', px + 80, hy, 10, '#6a7186', 'left');
+  if (snap.mode !== 'dm') txt('★', px + 400, hy, 10, '#6a7186');
+  for (const [l, x] of cols) txt(l, px + x, hy, 10, '#6a7186');
+  // best value per column gets highlighted
+  const best = f => Math.max(...rows.map(r => (r.st ? f(r.st) : 0)));
+  const acc = st => (st.shots ? st.hits / st.shots : 0);
+  const bk = best(st => st.kills), bd = best(st => st.dmg), ba = best(acc);
+  rows.forEach((s, i) => {
+    const info = infoFor(s.pid), y = hy + 8 + i * rowH, st = s.st || { shots: 0, hits: 0, dmg: 0, kills: 0, deaths: 0, fav: null }, isMe = s.pid === myPid;
+    const champ = team ? s.team === wt : s.pid === wp;
+    rr(px + 16, y, pw - 32, rowH - 4, 7); ctx.fillStyle = champ ? 'rgba(255,216,74,0.12)' : isMe ? 'rgba(255,255,255,0.09)' : 'rgba(255,255,255,0.035)'; ctx.fill();
+    if (isMe) { ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 1; ctx.stroke(); }
+    if (team && s.team) { ctx.fillStyle = TEAMS[s.team].color; ctx.fillRect(px + 16, y + 5, 4, rowH - 14); }
+    txt(String(i + 1), px + 38, y + 23, 14, i === 0 ? '#ffd84a' : '#8890a4');
+    drawSprite(info, px + 62, y + rowH - 6, 0.65, s.pid);
+    txt(info.name + (isMe ? ' (BẠN)' : ''), px + 80, y + 23, 14, info.color, 'left');
+    if (snap.mode !== 'dm') txt(String(s.wins || 0), px + 400, y + 23, 14, '#ffd84a');
+    const hi = (v, b) => (v > 0 && v === b ? '#ffd84a' : '#ffffff');
+    txt(String(st.kills), px + 470, y + 23, 14, hi(st.kills, bk));
+    txt(String(st.deaths), px + 540, y + 23, 14, '#ff9a9a');
+    txt(String(st.dmg), px + 630, y + 23, 14, hi(st.dmg, bd));
+    txt(st.shots ? Math.round(acc(st) * 100) + '%' : '-', px + 730, y + 23, 14, hi(acc(st), ba));
+    if (st.fav && GUNS[st.fav]) txt(GUNS[st.fav].name, px + 830, y + 23, 12, GUNS[st.fav].color); else txt('-', px + 830, y + 23, 12, '#6a7186');
+  });
+  const left = Math.max(0, snap.nextIn - (performance.now() - snap.at) / 1000);
+  txt(`VỀ PHÒNG CHỜ SAU ${Math.ceil(left)}s`, W / 2, py + ph - 30, 13, '#ffffff');
+  txt(isHost() ? (snap.canSkip ? 'ENTER: về phòng chờ ngay' : '') : `chủ phòng: ${infoFor(lobby.host).name}`, W / 2, py + ph - 14, 11, '#8890a4');
 }
 
 function drawReconnectBanner() {
@@ -1069,6 +1299,8 @@ function drawAmmoIcon(type, x, y) {
       F(4, 1, 4, 3, '#333333'); F(1, 4, 10, 11, '#4f6b34'); F(1, 4, 10, 3, '#6f8f4a'); F(5, 8, 2, 2, '#ff3030'); break;
     case 'cell':
       F(4, 0, 4, 2, '#8a8f9c'); F(2, 2, 8, 14, '#2a3a4a'); F(4, 4, 4, 10, '#6cf6ff'); F(4, 4, 1, 10, '#d0ffff'); break;
+    case 'boomerang':
+      F(2, 1, 3, 12, '#ffb84d'); F(2, 10, 9, 3, '#ffb84d'); F(3, 2, 1, 10, '#a8641f'); break;
     case 'fuel':
       F(4, 0, 4, 3, '#333333'); F(2, 3, 8, 13, '#b03a2e'); F(2, 3, 2, 13, '#d85a48'); F(5, 7, 2, 5, '#ffb020'); F(6, 9, 1, 2, '#fff0a0'); break;
     default:
@@ -1232,13 +1464,19 @@ function renderLobby() {
   rr(px, py, pw, ph, 8); ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; ctx.stroke();
   txt(m.name.toUpperCase(), px, py + ph + 30, 22, '#ffffff', 'left');
   txt(m.desc, px, py + ph + 50, 12, '#9aa0ac', 'left');
-  if (m.open) {
-    ctx.font = 'bold 11px "Courier New", monospace';
-    pillText(px + pw - ctx.measureText('CÓ VỰC').width - 10, py + ph + 28, 'CÓ VỰC', 'rgba(255,90,90,0.25)', '#ff9a9a', 11);
+  { // map feature tags, right-aligned
+    const tags = [];
+    if (m.open) tags.push(['CÓ VỰC', 'rgba(255,90,90,0.25)', '#ff9a9a']);
+    if (m.pads && m.pads.length) tags.push(['BỆ NHẢY', 'rgba(77,255,136,0.2)', '#8dffb0']);
+    if (m.movers.length) tags.push(['SÀN DI ĐỘNG', 'rgba(255,216,74,0.2)', '#ffe680']);
+    if (m.teleporters.length) tags.push(['CỔNG', 'rgba(77,255,216,0.2)', '#9dfff0']);
+    ctx.font = 'bold 10px "Courier New", monospace';
+    let tx2 = px + pw;
+    for (const [label, bg, fg] of tags.reverse()) { tx2 -= ctx.measureText(label).width + 14; pillText(tx2, py + ph + 28, label, bg, fg, 10); tx2 -= 4; }
   }
   let hoverName = '';
   MAPS.forEach((mm, i) => {
-    const tx = px + (i % 4) * 94, ty = py + ph + 66 + Math.floor(i / 4) * 60, tw = 86, th = 47, sel = i === lobby.mapIdx;
+    const tx = px + (i % 5) * 74, ty = py + ph + 66 + Math.floor(i / 5) * 50, tw = 68, th = 42, sel = i === lobby.mapIdx;
     const hov = host && !sel && inRect({ x: tx, y: ty, w: tw, h: th }, mouse.x, mouse.y);
     if (hov) hoverName = mm.name;
     ctx.save(); rr(tx, ty, tw, th, 5); ctx.clip(); ctx.drawImage(mm.thumb, tx, ty, tw, th);
@@ -1253,6 +1491,10 @@ function renderLobby() {
   // ---- players ----
   const qx = 856, qy = 92, qw = 400, qh = 500;
   panel(qx, qy, qw, qh, `NGƯỜI CHƠI  ${lobby.slots.length}/${MAX_ROOM_PLAYERS}`, '#ff6ac8');
+  if (lobby.mode === 'team') {
+    const n1 = lobby.slots.filter(s => s.team === 1).length, n2 = lobby.slots.length - n1;
+    txt(`ĐỎ ${n1}`, qx + 210, qy + 30, 11, TEAMS[1].color, 'left'); txt(`${n2} XANH`, qx + 290, qy + 30, 11, TEAMS[2].color, 'right');
+  }
   txt('★ thắng   KO', qx + qw - 20, qy + 30, 10, '#6a7186', 'right');
   for (let i = 0; i < MAX_ROOM_PLAYERS; i++) {
     const s = lobby.slots[i], x = qx + 16, y = qy + 52 + i * 54, w = qw - 32;
@@ -1270,8 +1512,13 @@ function renderLobby() {
     rr(x, y, w, 48, 8); ctx.fillStyle = isMe ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.04)'; ctx.fill();
     if (isMe) { ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1; ctx.stroke(); }
     ctx.globalAlpha = s.off ? 0.4 : 1;
-    ctx.fillStyle = info.color; ctx.fillRect(x, y + 8, 3, 32);
+    ctx.fillStyle = lobby.mode === 'team' && s.team ? TEAMS[s.team].color : info.color; ctx.fillRect(x, y + 8, lobby.mode === 'team' ? 5 : 3, 32);
     drawSprite(info, x + 26, y + 45, 1, i + 1);
+    if (lobby.mode === 'team') {
+      const T = TEAMS[s.team] || TEAMS[1], can = isMe || host;
+      const sw2 = () => socket.emit('setTeam', { pid: s.pid, team: s.team === 1 ? 2 : 1 });
+      uiButton(x + w - 160, y + 26, 58, 18, T.name + (can ? ' ⇄' : ''), { size: 10, fill: hexA(T.color, 0.22), stroke: hexA(T.color, 0.7), text: T.color, hover: T.color, hoverText: '#0a0b12' }, can ? sw2 : null);
+    }
     txt(info.name, x + 50, y + 21, 15, info.color, 'left');
     ctx.font = 'bold 15px "Courier New", monospace';
     let tx = x + 50 + ctx.measureText(info.name).width + 8;
@@ -1293,19 +1540,33 @@ function renderLobby() {
 
   // ---- bottom bar: controls + start ----
   panel(24, 606, W - 48, 82);
-  let kx = 48;
-  const ky = 654;
-  const group = (keys, label) => {
-    for (const k of keys) kx += keycap(kx, ky, k) + 4;
-    txt(label, kx + 4, ky, 12, '#cfd6e6', 'left');
-    ctx.font = 'bold 12px "Courier New", monospace'; kx += ctx.measureText(label).width + 26;
-  };
-  group(['A', 'D'], 'chạy'); group(['W'], 'nhảy ×2'); group(['S'], 'bắn'); group(['F'], 'kỹ năng · giữ 2s nạp đạn'); group(['M'], 'nhạc'); group(['N'], 'âm thanh');
+  txt('CHẾ ĐỘ', 44, 628, 10, '#6a7186', 'left');
+  MODE_KEYS.forEach((k, i) => {
+    const sel = lobby.mode === k, bx2 = 44 + i * 124;
+    if (sel) { rr(bx2, 636, 118, 32, 8); ctx.fillStyle = '#ffd84a'; ctx.fill();
+      ctx.font = 'bold 12px "Courier New", monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#1a1400'; ctx.fillText(MODES[k].name, bx2 + 59, 656); }
+    else uiButton(bx2, 636, 118, 32, MODES[k].name, { size: 12, fill: 'rgba(255,255,255,0.08)', stroke: 'rgba(255,255,255,0.15)', text: '#cfd6e6' },
+      host ? () => socket.emit('setMode', k) : null);
+  });
+  const dm = lobby.mode === 'dm', tgx = 430;
+  txt(dm ? 'THỜI GIAN' : 'THẮNG TRƯỚC', tgx, 628, 10, '#6a7186', 'left');
+  rr(tgx, 636, 150, 32, 8); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fill();
+  txt(dm ? fmtTime(lobby.timeLimit || 180) : `${lobby.target || 5} VÒNG`, tgx + 75, 657, 14, '#ffffff');
+  if (host) { arrowBtn(tgx + 16, 652, -1, () => socket.emit('setTarget', -1)); arrowBtn(tgx + 134, 652, 1, () => socket.emit('setTarget', 1)); }
+  txt(dm ? 'hồi sinh sau 2s · nhiều K.O. nhất thắng' : lobby.mode === 'team' ? 'không bắn trúng đồng đội' : 'người cuối cùng sống sót thắng vòng', 44, 682, 10, '#5a6176', 'left');
+  const pubx = 600;
+  txt('PHÒNG', pubx, 628, 10, '#6a7186', 'left');
+  uiButton(pubx, 636, 128, 32, lobby.public ? '● CÔNG KHAI' : '○ RIÊNG TƯ',
+    lobby.public ? { size: 11, fill: 'rgba(77,255,136,0.18)', stroke: 'rgba(77,255,136,0.6)', text: '#8dffb0', hover: '#4dff88', hoverText: '#06210f' }
+      : { size: 11, fill: 'rgba(255,255,255,0.08)', stroke: 'rgba(255,255,255,0.2)', text: '#cfd6e6' },
+    host ? () => socket.emit('setPublic', !lobby.public) : null);
+  uiButton(pubx + 140, 636, 132, 32, '⚙ CÀI ĐẶT', { size: 12, fill: 'rgba(255,255,255,0.1)', stroke: 'rgba(255,255,255,0.25)' }, openSettings);
+  txt('1-4 chat nhanh trong trận', pubx + 206, 682, 10, '#5a6176', 'center');
   const ready = onlineCount() >= 2, bx = W - 44 - 300;
   if (host && ready) uiButton(bx, 620, 300, 54, 'BẮT ĐẦU  ▶',
     { size: 20, fill: '#4dff88', text: '#06210f', hover: '#9affbe', hoverText: '#06210f' }, () => socket.emit('startMatch'));
   else uiButton(bx, 620, 300, 54, !ready ? (host ? 'THÊM BOT HOẶC MỜI BẠN' : 'CẦN ÍT NHẤT 2 NGƯỜI') : `ĐỢI ${infoFor(lobby.host).name.toUpperCase()} BẮT ĐẦU...`, { size: 13 }, null);
-  if (host && ready) txt('hoặc nhấn ENTER', bx + 150, 685, 10, '#6a7186');
+  if (host && ready) txt('hoặc nhấn ENTER', bx + 150, 684, 10, '#6a7186');
 
   if (toastT > 0) {
     ctx.globalAlpha = Math.min(1, toastT * 2);
@@ -1348,7 +1609,7 @@ const TPMS = 120 / 1000;      // server ticks per ms
 // snapshot arrival so a late packet never leaves us without data (= no stutter).
 let interpMs = 100, interpTarget = 100, jitPeak = 30, jitAvg = 10, lastSnapAt = 0;
 const net = { underruns: 0, fps: 0, frames: 0, fpsT: 0, tickRate: 120, tickK: 0, tickT: 0, sendT: 0 };
-let showDebug = false;
+let showDebug = false; // set from settings below
 let joined = false, myPid = null, myRoomCode = null, ping = 0;
 let curState = 'MENU';
 let lobby = { code: '', state: 'MENU', mapIdx: 0, slots: [] };
@@ -1393,16 +1654,20 @@ const joinErr = document.getElementById('joinErr');
 const connStatus = document.getElementById('connStatus');
 const tabCreate = document.getElementById('tabCreate'), tabJoin = document.getElementById('tabJoin');
 const paneCreate = document.getElementById('paneCreate'), paneJoin = document.getElementById('paneJoin');
+const tabList = document.getElementById('tabList'), paneList = document.getElementById('paneList');
 let activeTab = 'create';
 function setTab(t) {
   activeTab = t;
   tabCreate.classList.toggle('active', t === 'create'); tabJoin.classList.toggle('active', t === 'join');
   paneCreate.classList.toggle('active', t === 'create'); paneJoin.classList.toggle('active', t === 'join');
+  tabList.classList.toggle('active', t === 'list'); paneList.classList.toggle('active', t === 'list');
   joinErr.textContent = '';
   if (t === 'join') codeInput.focus();
+  if (t === 'list') refreshRooms();
 }
 tabCreate.onclick = () => setTab('create');
 tabJoin.onclick = () => setTab('join');
+tabList.onclick = () => setTab('list');
 nameInput.value = prefs.name || '';
 const urlRoom = new URLSearchParams(location.search).get('room');
 if (urlRoom) { setTab('join'); codeInput.value = urlRoom.toUpperCase().slice(0, 4); }
@@ -1416,7 +1681,7 @@ function joinPayload(extra) {
   savePrefs();
   return Object.assign({ name: prefs.name, colorIdx: prefs.colorIdx, acc: prefs.acc, util: prefs.util, token }, extra);
 }
-function doCreate() { joinErr.textContent = ''; socket.emit('createRoom', joinPayload()); }
+function doCreate() { joinErr.textContent = ''; socket.emit('createRoom', joinPayload({ public: document.getElementById('publicCheck').checked })); }
 function doJoin() {
   const code = codeInput.value.trim().toUpperCase();
   joinErr.textContent = '';
@@ -1425,7 +1690,7 @@ function doJoin() {
 }
 document.getElementById('createBtn').onclick = doCreate;
 document.getElementById('joinBtn').onclick = doJoin;
-nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); activeTab === 'create' ? doCreate() : doJoin(); } });
+nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); activeTab === 'create' ? doCreate() : activeTab === 'join' ? doJoin() : $('quickBtn').click(); } });
 codeInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doJoin(); } });
 if (!urlRoom) nameInput.focus(); else if (nameInput.value) codeInput.focus(); else nameInput.focus();
 
@@ -1446,6 +1711,11 @@ socket.on('disconnect', reason => {
   joined = false; pred = null; pending = []; outBits = [];
 });
 socket.on('kicked', msg => backToJoinScreen(msg));
+socket.on('emote', d => {
+  if (!joined) return;
+  emotes.set(d.pid, { i: d.i, t: time });
+  if (Audio8.ready) Audio8.play('emote', { vol: d.pid === myPid ? 1 : 0.7 });
+});
 socket.on('connect_error', () => status('Không kết nối được server - đang thử lại...'));
 socket.on('notice', msg => { toast = msg; toastT = 2.5; });
 socket.on('joinError', msg => backToJoinScreen(msg));
@@ -1461,7 +1731,7 @@ socket.on('lobby', d => {
   infoCache.clear();
   for (const s of d.slots) {
     const c = COLORS[s.colorIdx] || COLORS[0];
-    infoCache.set(s.pid, { name: s.name, color: c.color, dark: c.dark, acc: s.acc, wins: s.wins, off: s.off });
+    infoCache.set(s.pid, { name: s.name, color: c.color, dark: c.dark, acc: s.acc, wins: s.wins, off: s.off, kills: s.kills, team: s.team });
     if (s.pid === myPid) { prefs.colorIdx = s.colorIdx; prefs.acc = s.acc; prefs.util = s.util; savePrefs(); }
   }
   if (d.state === 'MENU' && curState !== 'MENU') resetWorld();
@@ -1476,6 +1746,7 @@ socket.on('s', d => {
   const s = {
     k: d.k, state: d.s, mapIdx: d.m, roundNum: d.rn, winner: d.w, countdown: d.cd, bannerT: d.bn, shake: d.sh, nextIn: d.nx || 0, canSkip: !!d.sk,
     players: d.p.map(PBW.decPlayer), bullets: d.b.map(PBW.decBullet), crates: d.c.map(PBW.decCrate), shields: d.h.map(PBW.decShield), at: now,
+    pickups: (d.pk || []).map(PBW.decPickup), mode: d.mo || 'ffa', target: d.tg || 5, timeLeft: d.tl || 0, teamWins: d.tw || [0, 0], winnerTeam: d.wt || 0,
   };
   if (lastSnapAt) {
     const dev = Math.abs(now - lastSnapAt - 1000 / 30);
@@ -1492,7 +1763,9 @@ socket.on('s', d => {
   snaps.push(s);
   if (snaps.length > 60) snaps.shift();
   newest = s;
-  if (s.state === 'ROUND_OVER' && lastSnapState !== 'ROUND_OVER' && s.players.some(p => p.id === myPid)) Audio8.play(s.winner === myPid ? 'win' : 'lose');
+  const mine = s.players.find(p => p.id === myPid);
+  if (s.state === 'ROUND_OVER' && lastSnapState !== 'ROUND_OVER' && mine) Audio8.play((s.mode === 'team' ? mine.team === s.winnerTeam : s.winner === myPid) ? 'win' : 'lose');
+  if (s.state === 'MATCH_OVER' && lastSnapState !== 'MATCH_OVER') Audio8.play('champion');
   lastSnapState = s.state;
 
   const me = s.players.find(p => p.id === myPid);
@@ -1525,16 +1798,20 @@ setInterval(measurePing, 2000);
 // The exact same playerStep the server runs (movement, aim, firing recoil, reload);
 // only the bullets themselves come from the server.
 function localEmit(type, data) { data.t = type; applyEvent(data); }
-const envLive = { map: null, players: null, emit: localEmit, onFall: () => false,
-  fire: (p, ang) => { if (!GUNS[p.gun].flame) localEmit('fire', PBW.fireFx(p, ang)); PBW.fireCore(p, ang); } };
-const envReplay = { map: null, players: null, emit: null, onFall: () => false, fire: PBW.fireCore };
+const envLive = { map: null, players: null, emit: localEmit, onFall: () => false, tick: 0,
+  fire: (p, ang) => { localEmit(GUNS[p.gun].flame ? 'flame' : 'fire', PBW.fireFx(p, ang)); PBW.fireCore(p, ang); } };
+const envReplay = { map: null, players: null, emit: null, onFall: () => false, fire: PBW.fireCore, tick: 0 };
 const tapLive = p => PBW.tapUtility(p, localEmit), tapReplay = p => PBW.tapUtility(p, null);
-function predictApply(p, b, snap, live) {
+// The server reports the tick of our last processed input; later inputs land one tick apart.
+let predBaseTick = 0, predBaseSeq = 0, predTick = 0;
+const tickForSeq = s => predBaseTick + (s - predBaseSeq);
+function predictApply(p, b, snap, live, tick) {
   PBW.applyInputBits(p, b, snap.state, snap.countdown, live ? tapLive : tapReplay);
   if (snap.countdown > 0) return;
   const env = live ? envLive : envReplay;
-  env.map = MAPS[snap.mapIdx]; env.players = snap.players;
+  env.map = MAPS[snap.mapIdx]; env.players = snap.players; env.tick = tick;
   PBW.playerStep(p, STEP, env);
+  if (live) predTick = tick;
 }
 
 function reconcile(s, me) {
@@ -1542,7 +1819,8 @@ function reconcile(s, me) {
   while (pending.length && pending[0].s <= me.seq) pending.shift();
   const hadPred = !!pred, oldX = hadPred ? pred.x : 0, oldY = hadPred ? pred.y : 0;
   pred = Object.assign({}, me, { input: { left: false, right: false, down: false, jumpHeld: false } });
-  for (const i of pending) predictApply(pred, i.b, s, false);
+  predBaseTick = me.stepTick; predBaseSeq = me.seq; predTick = me.stepTick;
+  for (const i of pending) { predictApply(pred, i.b, s, false, tickForSeq(i.s)); predTick = tickForSeq(i.s); }
   if (hadPred) {
     // keep what's on screen where it was and ease any difference out over a few frames
     const dx = pred.x - oldX, dy = pred.y - oldY;
@@ -1553,7 +1831,7 @@ function reconcile(s, me) {
 }
 
 // ---- interpolation of the world ~100 ms in the past ----
-const LERP_F = ['x', 'y', 'vx', 'vy', 'hp', 'hpLag', 'reload', 'spin', 'utilT', 'utilCd', 'utilHoldT', 'flash', 'invuln', 'squash', 'recoil', 'frozen', 'runPhase'];
+const LERP_F = ['x', 'y', 'vx', 'vy', 'hp', 'hpLag', 'reload', 'spin', 'utilT', 'utilCd', 'utilHoldT', 'flash', 'invuln', 'squash', 'recoil', 'frozen', 'runPhase', 'armor', 'speedT', 'slowT'];
 function lerpPlayer(pa, pb, t) {
   if (!pb || t <= 0) return pa;
   if (Math.abs(pb.x - pa.x) > 120 || Math.abs(pb.y - pa.y) > 120) return t < 0.5 ? pa : pb;
@@ -1578,10 +1856,15 @@ function sampleWorld(rt, now) {
     const o = lerpPlayer(pa, pB.get(pa.id), t);
     players.push(ext && o.alive && o.frozen <= 0 ? Object.assign({}, o, { x: o.x + o.vx * ext, y: o.y + Math.min(o.vy, 400) * ext }) : o);
   }
-  if (pred) players.push(Object.assign({}, pred, {
-    x: prevPX + (pred.x - prevPX) * renderAlpha + corrX,
-    y: prevPY + (pred.y - prevPY) * renderAlpha + corrY,
-  }));
+  if (pred) {
+    let ox = 0, oy = 0;
+    const mv = pred.onMover >= 0 && MAPS[newest.mapIdx].movers[pred.onMover];
+    if (mv) { const a1 = PBW.moverPos(mv, rt), b1 = PBW.moverPos(mv, predTick); ox = a1.x - b1.x; oy = a1.y - b1.y; }
+    players.push(Object.assign({}, pred, {
+      x: prevPX + (pred.x - prevPX) * renderAlpha + corrX + ox,
+      y: prevPY + (pred.y - prevPY) * renderAlpha + corrY + oy,
+    }));
+  }
   players.sort((p, q) => p.id - q.id);
 
   const bB = new Map(b.bullets.map(x => [x.id, x]));
@@ -1604,7 +1887,7 @@ function sampleWorld(rt, now) {
   });
 
   if (ai > 3) snaps.splice(0, ai - 3);
-  return { players, bullets, shields, crates: a.crates, shake: a.shake + (b.shake - a.shake) * t };
+  return { players, bullets, shields, crates: a.crates, pickups: a.pickups, shake: a.shake + (b.shake - a.shake) * t };
 }
 
 function drawGameNotices(snap) {
@@ -1634,11 +1917,13 @@ function renderGame(now) {
 
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
   ctx.save();
-  if (w.shake > 0) ctx.translate(rand(-w.shake, w.shake) * 0.5, rand(-w.shake, w.shake) * 0.5);
+  if (w.shake > 0 && settings.shake) ctx.translate(rand(-w.shake, w.shake) * 0.5, rand(-w.shake, w.shake) * 0.5);
   ctx.drawImage(map.bg, 0, 0);
   drawSkyFx(map);
   ctx.drawImage(map.layer, 0, 0);
+  drawMechanics(map, rt);
   for (const c of w.crates) drawCrate(c);
+  for (const k of w.pickups) drawPickup(k);
   drawShields(w.shields);
   w.players.forEach((p, i) => { if (p.id !== myPid) drawPlayer(p, i, infoFor(p.id), false); });
   w.players.forEach((p, i) => { if (p.id === myPid) drawPlayer(p, i, infoFor(p.id), true); });
@@ -1653,6 +1938,7 @@ function renderGame(now) {
   const countdown = snap.countdown > 0 ? Math.max(0, snap.countdown - el) : 0;
   const bannerT = snap.countdown > 0 || snap.bannerT <= 0 ? 0 : Math.max(0, snap.bannerT - el);
   drawKillFeed();
+  if (snap.state === 'PLAYING' && snap.mode === 'dm') drawRespawn(w.players);
   if (countdown > 0 && snap.state === 'PLAYING') {
     const n = Math.ceil(countdown);
     if (n !== lastBeep) { lastBeep = n; Audio8.play('beep'); }
@@ -1660,7 +1946,7 @@ function renderGame(now) {
   if (countdown > 0 && snap.state === 'PLAYING') {
     const n = Math.ceil(countdown), f = countdown - Math.floor(countdown);
     rr(W / 2 - 170, H / 2 - 150, 340, 210, 16); ctx.fillStyle = 'rgba(8,10,18,0.55)'; ctx.fill();
-    txt(`ROUND ${snap.roundNum}`, W / 2, H / 2 - 116, 14, '#8890a4');
+    txt(snap.mode === 'dm' ? `DEATHMATCH · ${fmtTime(snap.timeLeft)}` : `ROUND ${snap.roundNum}  ·  ${MODES[snap.mode].name}`, W / 2, H / 2 - 116, 14, '#8890a4');
     txt(map.name.toUpperCase(), W / 2, H / 2 - 86, 26, '#ffffff');
     ctx.globalAlpha = 0.65 + 0.35 * f;
     txt(String(n), W / 2, H / 2 + 26, Math.round(80 + f * 24), ['#4dff88', '#ffd84a', '#ff5a5a'][n - 1] || '#ffffff');
@@ -1674,6 +1960,7 @@ function renderGame(now) {
     ctx.globalAlpha = 1;
   }
   if (snap.state === 'ROUND_OVER') drawRoundOver(snap);
+  if (snap.state === 'MATCH_OVER') drawMatchOver(snap);
   drawGameNotices(snap);
   if (net.underrun) net.underruns++;
   if (showDebug) drawDebug();
@@ -1694,11 +1981,35 @@ function drawDebug() {
 // =====================================================================
 //  INPUT - every original key set drives your one character
 // =====================================================================
-const K_LEFT = new Set(['KeyA', 'ArrowLeft', 'KeyJ']);
-const K_RIGHT = new Set(['KeyD', 'ArrowRight', 'KeyL']);
-const K_JUMP = new Set(['KeyW', 'ArrowUp', 'KeyI']);
-const K_SHOOT = new Set(['KeyS', 'ArrowDown', 'KeyK']);
-const K_UTIL = new Set(['KeyF', 'Semicolon', 'ShiftLeft', 'ShiftRight']);
+// The first key of each action can be rebound in Settings; the original P2/P3 keys stay as
+// extras unless one of them was bound to another action.
+const DEFAULT_KEYS = {
+  left: ['KeyA', 'ArrowLeft', 'KeyJ'], right: ['KeyD', 'ArrowRight', 'KeyL'], jump: ['KeyW', 'ArrowUp', 'KeyI'],
+  shoot: ['KeyS', 'ArrowDown', 'KeyK'], util: ['KeyF', 'Semicolon', 'ShiftLeft', 'ShiftRight'],
+};
+const ACTION_NAMES = { left: 'Sang trái', right: 'Sang phải', jump: 'Nhảy (×2)', shoot: 'Bắn (tự ngắm)', util: 'Kỹ năng / giữ nạp đạn' };
+const RESERVED = new Set(['Escape', 'Enter', 'NumpadEnter', 'F3', 'KeyM', 'KeyN', 'Tab']);
+const K_LEFT = new Set(), K_RIGHT = new Set(), K_JUMP = new Set(), K_SHOOT = new Set(), K_UTIL = new Set();
+const KSETS = { left: K_LEFT, right: K_RIGHT, jump: K_JUMP, shoot: K_SHOOT, util: K_UTIL };
+const KEYS_IN_USE = new Set();
+const settings = { keys: {}, shake: true, net: false };
+try { Object.assign(settings, JSON.parse(localStorage.getItem('pb_settings') || '{}')); } catch (e) { /* ignore */ }
+function rebuildKeys() {
+  const primary = {};
+  for (const a in DEFAULT_KEYS) primary[a] = settings.keys[a] || DEFAULT_KEYS[a][0];
+  const taken = new Set(Object.values(primary));
+  KEYS_IN_USE.clear();
+  for (const a in DEFAULT_KEYS) {
+    KSETS[a].clear(); KSETS[a].add(primary[a]);
+    for (const c of DEFAULT_KEYS[a].slice(1)) if (!taken.has(c)) KSETS[a].add(c);
+    for (const c of KSETS[a]) KEYS_IN_USE.add(c);
+  }
+}
+rebuildKeys();
+function saveSettings() { try { localStorage.setItem('pb_settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } }
+const keyLabel = c => ({ ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/',
+  ShiftLeft: 'Shift', ShiftRight: 'Shift phải', ControlLeft: 'Ctrl', ControlRight: 'Ctrl phải', AltLeft: 'Alt', Space: 'Space', BracketLeft: '[', BracketRight: ']' }[c]
+  || c.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num '));
 const PREVENT = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
 const isStart = c => c === 'Enter' || c === 'NumpadEnter' || c === 'Space';
 const pressed = new Set();
@@ -1713,6 +2024,7 @@ function toggleAudio(kind) {
 }
 addEventListener('keydown', e => {
   Audio8.unlock();
+  if (settingsOpen) { settingsKey(e); return; }
   if (e.target.tagName === 'INPUT') return;
   if (!e.repeat && e.code === 'KeyM') { toggleAudio('music'); return; }
   if (!e.repeat && e.code === 'KeyN') { toggleAudio('sfx'); return; }
@@ -1731,9 +2043,11 @@ addEventListener('keydown', e => {
     else if (isStart(e.code)) socket.emit('startMatch');
     return;
   }
-  if (e.code === 'F3') { e.preventDefault(); showDebug = !showDebug; return; }
+  if (e.code === 'F3') { e.preventDefault(); showDebug = !showDebug; settings.net = showDebug; saveSettings(); return; }
   if (e.code === 'Escape') { socket.emit('toMenu'); return; }
-  if (curState === 'ROUND_OVER' && (e.code === 'Enter' || e.code === 'NumpadEnter')) { socket.emit('nextRound'); return; }
+  if ((curState === 'ROUND_OVER' || curState === 'MATCH_OVER') && (e.code === 'Enter' || e.code === 'NumpadEnter')) { socket.emit('nextRound'); return; }
+  const dig = /^(?:Digit|Numpad)([1-8])$/.exec(e.code);
+  if (dig && !KEYS_IN_USE.has(e.code)) { socket.emit('emote', +dig[1] - 1); return; }
   if (K_JUMP.has(e.code)) pend.jump = true;
   if (K_UTIL.has(e.code)) pend.ud = true;
 });
@@ -1762,6 +2076,95 @@ function sampleBits() {
   pend.jump = pend.ud = pend.uu = false;
   return b;
 }
+
+// =====================================================================
+//  SETTINGS MODAL - key rebinding, volumes, screen shake, net overlay
+// =====================================================================
+const settingsEl = document.getElementById('settings');
+let settingsOpen = false, waitingKey = null;
+const $ = id => document.getElementById(id);
+function renderKeyRows() {
+  const rows = $('keyRows');
+  rows.innerHTML = '';
+  for (const a in DEFAULT_KEYS) {
+    const row = document.createElement('div'); row.className = 'srow';
+    const name = document.createElement('span'); name.textContent = ACTION_NAMES[a];
+    const b = document.createElement('button'); b.className = 'k' + (waitingKey === a ? ' wait' : ''); b.dataset.action = a;
+    b.textContent = waitingKey === a ? 'nhấn phím...' : [...KSETS[a]].map(keyLabel).slice(0, 2).join('  /  ');
+    b.onclick = () => { waitingKey = waitingKey === a ? null : a; renderKeyRows(); };
+    row.append(name, b); rows.append(row);
+  }
+}
+function syncSettingsUi() {
+  const st = Audio8.state;
+  for (const [id, k] of [['volMaster', 'master'], ['volMusic', 'musicVol'], ['volSfx', 'sfxVol']]) { $(id).value = Math.round(st[k] * 100); $(id + 'V').textContent = Math.round(st[k] * 100) + '%'; }
+  $('musicOn').checked = st.music; $('sfxOn').checked = st.sfx;
+  $('shakeOn').checked = settings.shake; $('netOn').checked = showDebug;
+  renderKeyRows();
+}
+function openSettings() {
+  releaseAll();
+  settingsOpen = true; waitingKey = null;
+  settingsEl.classList.add('open');
+  syncSettingsUi();
+}
+function closeSettings() { settingsOpen = false; waitingKey = null; settingsEl.classList.remove('open'); pressed.clear(); }
+function settingsKey(e) {
+  if (!waitingKey) { if (e.code === 'Escape') { e.preventDefault(); closeSettings(); } return; }
+  e.preventDefault();
+  if (e.code === 'Escape') { waitingKey = null; renderKeyRows(); return; }
+  if (RESERVED.has(e.code) || /^(?:Digit|Numpad)[1-8]$/.test(e.code)) { toast = 'Phím ' + keyLabel(e.code) + ' đã dành cho việc khác'; toastT = 2; return; }
+  // taking a key another action uses swaps the two
+  const cur = {};
+  for (const a in DEFAULT_KEYS) cur[a] = settings.keys[a] || DEFAULT_KEYS[a][0];
+  for (const a in cur) if (a !== waitingKey && cur[a] === e.code) settings.keys[a] = cur[waitingKey];
+  settings.keys[waitingKey] = e.code;
+  waitingKey = null;
+  rebuildKeys(); saveSettings(); renderKeyRows();
+}
+for (const [id, k] of [['volMaster', 'master'], ['volMusic', 'musicVol'], ['volSfx', 'sfxVol']])
+  $(id).addEventListener('input', () => { Audio8.unlock(); Audio8.setVolume(k, $(id).value / 100); $(id + 'V').textContent = $(id).value + '%'; });
+$('musicOn').onchange = () => { Audio8.unlock(); Audio8.setMusic($('musicOn').checked); };
+$('sfxOn').onchange = () => { Audio8.unlock(); Audio8.setSfx($('sfxOn').checked); };
+$('shakeOn').onchange = () => { settings.shake = $('shakeOn').checked; saveSettings(); };
+$('netOn').onchange = () => { showDebug = settings.net = $('netOn').checked; saveSettings(); };
+$('setClose').onclick = closeSettings;
+$('setReset').onclick = () => {
+  settings.keys = {}; settings.shake = true; settings.net = false; showDebug = false;
+  Audio8.setVolume('master', 0.8); Audio8.setVolume('musicVol', 0.6); Audio8.setVolume('sfxVol', 0.9); Audio8.setMusic(true); Audio8.setSfx(true);
+  rebuildKeys(); saveSettings(); syncSettingsUi();
+};
+settingsEl.addEventListener('pointerdown', e => { if (e.target === settingsEl) closeSettings(); });
+$('joinSettings').onclick = openSettings;
+showDebug = !!settings.net;
+
+// =====================================================================
+//  PUBLIC ROOMS + QUICK PLAY (join screen)
+// =====================================================================
+const roomListEl = $('roomList');
+let listTimer = 0;
+function refreshRooms() {
+  socket.emit('listRooms', list => {
+    roomListEl.innerHTML = '';
+    if (!list.length) { roomListEl.innerHTML = '<div class="empty">Chưa có phòng công khai nào.<br>Bấm CHƠI NHANH để tạo một phòng.</div>'; return; }
+    for (const r of list) {
+      const full = r.players >= r.max && r.state !== 'MENU';
+      const el = document.createElement('div'); el.className = 'room' + (full ? ' full' : '');
+      const code = document.createElement('b'); code.textContent = r.code;
+      const meta = document.createElement('div'); meta.className = 'meta';
+      const host = document.createElement('span'); host.textContent = r.host;
+      meta.append('Chủ: ', host, document.createElement('br'), `${(MODES[r.mode] || MODES.ffa).name} · ${r.map} · ${r.state === 'MENU' ? 'đang chờ' : 'đang chơi'}`);
+      const cnt = document.createElement('div'); cnt.className = 'cnt'; cnt.textContent = `${r.players}/${r.max}`;
+      cnt.style.color = r.state === 'MENU' ? '#4dff88' : '#ffd84a';
+      el.append(code, meta, cnt);
+      if (!full) el.onclick = () => { codeInput.value = r.code; socket.emit('joinRoom', joinPayload({ code: r.code })); };
+      roomListEl.append(el);
+    }
+  });
+}
+$('refreshBtn').onclick = refreshRooms;
+$('quickBtn').onclick = () => { joinErr.textContent = ''; socket.emit('quickPlay', joinPayload()); };
+setInterval(() => { if (!joined && activeTab === 'list' && socket.connected && ++listTimer % 5 === 0) refreshRooms(); }, 1000);
 
 // =====================================================================
 //  MAIN LOOP - fixed 120 Hz input/prediction steps, render every frame
@@ -1796,7 +2199,7 @@ function tick(now) {
       outBits.push(b);
       pending.push({ s: seq, b });
       prevPX = pred.x; prevPY = pred.y;
-      predictApply(pred, b, newest, true);
+      predictApply(pred, b, newest, true, tickForSeq(seq));
     }
     if (outBits.length >= 2 || (outBits.length && now - net.sendT > 20)) {
       socket.emit('in', [outFirst, ...outBits]);

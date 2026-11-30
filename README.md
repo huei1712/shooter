@@ -13,12 +13,36 @@ npm start
 Mở `http://localhost:3000`, bấm **Tạo phòng**, gửi mã 4 ký tự (hoặc link
 `?room=MÃ`) cho bạn bè.
 
+## Chế độ chơi (chủ phòng chọn ở thanh dưới phòng chờ)
+
+| Chế độ | Luật |
+|---|---|
+| **Đấu đơn** | mỗi vòng người sống sót cuối cùng thắng; ai đạt 3 / 5 / 7 ★ trước là vô địch |
+| **Đấu đội** | Đỏ vs Xanh (2v2, 3v3, 4v4...), không bắn trúng đồng đội, đội còn người sống thắng vòng; đội nào đạt N vòng trước vô địch. Bấm nhãn ĐỎ/XANH ở danh sách người chơi để đổi đội |
+| **Deathmatch** | 1 trận tính giờ (2 / 3 / 5 phút), chết hồi sinh sau 2 giây (miễn sát thương 1.5 s), nhiều K.O. nhất khi hết giờ thắng |
+
+Hết trận có **màn hình vô địch** kèm thống kê từng người: K.O., số lần chết,
+sát thương gây ra, độ chính xác, súng dùng nhiều nhất.
+
+## Vật phẩm trên map
+
+Cứ ~9 giây rơi xuống một vật phẩm (tối đa 2 cùng lúc): **hộp máu** (+40 HP),
+**giáp** (chặn 50 sát thương, thanh xanh dưới thanh máu), **tăng tốc** (+35%
+tốc độ chạy trong 8 s).
+
+## Súng mới
+
+- **Frost Ray** – tia băng bắn nhanh, trúng là bị làm chậm 45% trong 1.2 s.
+- **Boomerang** – bay xuyên người, quay đầu về tay bạn (bắt lại được thì hồi
+  đạn), trúng cả lượt đi lẫn lượt về.
+
 ## Map
 
-8 map: Classic, Towers, Sky Islands, Factory (bản gốc) và 4 map mới:
-**Frostbite** (tháp băng, tuyết rơi), **Lava Core** (đảo trên dung nham, rơi
-mất 25 HP), **Desert Temple** (kim tự tháp bậc thang), **Neon Arena** (đấu
-trường mái thấp kiểu synthwave).
+10 map: Classic, Towers, Sky Islands, Factory (bản gốc), **Frostbite**,
+**Lava Core** (rơi mất 25 HP), **Desert Temple**, **Neon Arena**, và 2 map có cơ chế:
+**Skyway** (bệ nhảy + 3 sàn di động) và **Portal Lab** (bệ nhảy + 2 cặp cổng
+dịch chuyển). Bệ nhảy bắn bạn lên cao, sàn di động chở bạn theo, bước vào
+cổng là ra ở cổng cùng màu.
 
 ## Kỹ năng (chọn 1 ở phòng chờ)
 
@@ -40,6 +64,22 @@ nên ai trong phòng cũng thấy giống nhau; bot được tính vào số ng�
 nên 1 người + 1 bot là chơi được. Bot giữ khoảng cách hợp với súng đang cầm,
 đi nhặt hòm súng, nhảy lên chỗ cao, tránh mép vực, né khi bị bắn và dùng kỹ
 năng.
+
+## Xã hội
+
+- **Chat nhanh**: trong trận bấm `1` GG! · `2` Haha · `3` Cẩn thận! · `4` Ez
+  (thêm `5`-`8`: Xin lỗi, Cứu!, Đẹp!, 😡) — hiện bong bóng trên đầu nhân vật.
+- **Phòng công khai**: tick "Hiện trong danh sách phòng công khai" khi tạo
+  phòng (hoặc chủ phòng bật/tắt ở phòng chờ). Tab **CÔNG KHAI** liệt kê các
+  phòng, bấm để vào.
+- **Chơi nhanh**: vào phòng công khai đông nhất còn chỗ, không có thì tạo
+  phòng công khai mới.
+
+## Cài đặt (nút ⚙ ở màn hình vào, phòng chờ, và trong trận)
+
+Đổi phím (trái/phải/nhảy/bắn/kỹ năng — chọn phím đang dùng cho việc khác thì
+2 phím đổi chỗ cho nhau), âm lượng tổng / nhạc / hiệu ứng, bật/tắt rung màn
+hình, bật/tắt thông số mạng. Lưu trên máy (localStorage).
 
 ## Âm thanh
 
@@ -64,6 +104,7 @@ bật/tắt âm thanh (hoặc 2 nút trên thanh trên cùng ở phòng chờ).
 
 - Di chuyển `A`/`D` · Nhảy `W` (nhảy đôi) · Giữ `S` để bắn (tự ngắm)
 - Chạm `F` dùng kỹ năng · Giữ `F` 2 giây để nạp đạn
+- `1`-`4` chat nhanh
 - `Enter` bắt đầu / vòng tiếp · `Esc` về phòng chờ (chủ phòng)
 - Phím của P2 (mũi tên + `;`) và P3 (`IJKL` + `Shift`) bản gốc cũng dùng được.
 
