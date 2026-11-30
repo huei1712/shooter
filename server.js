@@ -21,6 +21,7 @@ const MIN_PLAYERS = 2;
 const SCOREBOARD_MIN_MS = 3000;  // the round result always stays up at least this long
 const AUTO_NEXT_MS = 6000;       // ...and the next round starts by itself after this
 const MATCH_OVER_MIN_MS = 3000, MATCH_OVER_AUTO_MS = 15000; // champion screen, then back to the lobby
+const READY_MS = 2000, VOTE_MS = 15000, SPIN_MS = 2600; // everyone ready -> 2 s -> map vote (15 s max) -> roulette
 const EMOTES = 8, EMOTE_GAP_MS = 900;
 const GRACE_MS = 15000;        // keep a dropped player's slot (and character) this long
 const STARVE_STEPS = 15;       // no input for 125 ms -> step the player with keys released
@@ -72,10 +73,15 @@ function lobbyPayload(room) {
     code: room.code, state: g.state, mapIdx: g.mapIdx, host: room.host, public: !!room.public,
     mode: g.mode, target: g.target, timeLimit: g.timeLimit, teamWins: g.teamWins, mapEvents: g.mapEvents,
     matchWinner: g.matchWinner, matchWinnerTeam: g.matchWinnerTeam,
+    startIn: room.startAt ? Math.max(0, room.startAt - Date.now()) : 0,
+    vote: room.vote ? {
+      endIn: Math.max(0, room.vote.endAt - Date.now()), votes: Object.entries(room.vote.votes).map(([pid, m]) => [+pid, m]),
+      result: room.vote.result, spinIn: room.vote.result == null ? 0 : Math.max(0, room.vote.spinEnd - Date.now()),
+    } : null,
     slots: slotsOf(room).map(s => {
       const st = g.stats[s.pid];
       return {
-        pid: s.pid, name: s.name, colorIdx: s.colorIdx, acc: s.acc, util: s.util, wins: s.wins || 0, team: s.team || 1, lvl: s.lvl || 1, kfx: s.kfx || 'none',
+        pid: s.pid, name: s.name, colorIdx: s.colorIdx, acc: s.acc, util: s.util, wins: s.wins || 0, team: s.team || 1, ready: s.bot || !!s.ready, lvl: s.lvl || 1, kfx: s.kfx || 'none',
         kills: st ? st.kills : 0, off: !!s.offlineAt, bot: !!s.bot, diff: s.diff,
         st: st ? { shots: st.shots, hits: st.hits, dmg: Math.round(st.dmg), kills: st.kills, deaths: st.deaths, fav: PB.favGun(st),
           pts: Math.floor(st.pts), caps: st.caps, infects: st.infects } : null,
@@ -104,12 +110,74 @@ function publicRooms() {
   }
   return out.sort((a, b) => (a.state === 'MENU' ? 0 : 1) - (b.state === 'MENU' ? 0 : 1) || b.humans - a.humans);
 }
-const emitLobby = room => io.to(room.code).emit('lobby', lobbyPayload(room));
+const emitLobby = room => { lobbyCheck(room); io.to(room.code).emit('lobby', lobbyPayload(room)); };
 
 function goMenu(room) {
   const g = room.game;
   g.state = 'MENU'; g.players = []; g.bullets = []; g.crates = []; g.shields = []; g.pickups = []; g.events = [];
+  room.vote = null; room.startAt = 0;
+  for (const s of slotsOf(room)) s.ready = false; // ready up again for the next match
 }
+
+// ---- ready-up + map vote ----
+// Lobby: when every online human is ready (bots always are) and there are enough players,
+// a short countdown starts; anyone un-readying, joining or leaving cancels it.
+function lobbyCheck(room) {
+  const g = room.game;
+  if (g.state !== 'MENU') { room.startAt = 0; return; }
+  const on = onlineSlots(room), humans = on.filter(s => !s.bot);
+  const all = on.length >= MIN_PLAYERS && humans.length > 0 && humans.every(s => s.ready);
+  if (!all) room.startAt = 0;
+  else if (!room.startAt) room.startAt = Date.now() + READY_MS;
+}
+function beginVote(room) {
+  const g = room.game, on = onlineSlots(room);
+  if (PB.MODES[g.mode].teams) {
+    const t1 = on.filter(s => (s.team || 1) === 1).length;
+    if (t1 === 0 || t1 === on.length) on.forEach((s, i) => { s.team = i % 2 ? 2 : 1; }); // one side empty: split evenly
+  }
+  g.state = 'VOTE'; room.startAt = 0;
+  room.vote = { endAt: Date.now() + VOTE_MS, votes: {}, result: null, spinEnd: 0 };
+  emitLobby(room);
+}
+// More votes = more likely; a map nobody voted for can't come up (unless nobody voted at all).
+function resolveVote(room) {
+  const v = room.vote, tally = {};
+  for (const idx of Object.values(v.votes)) tally[idx] = (tally[idx] || 0) + 1;
+  const keys = Object.keys(tally).map(Number);
+  let pick;
+  if (!keys.length) pick = Math.floor(Math.random() * PB.MAPS.length);
+  else {
+    let r = Math.random() * keys.reduce((a, k) => a + tally[k], 0);
+    pick = keys[keys.length - 1];
+    for (const k of keys) { r -= tally[k]; if (r < 0) { pick = k; break; } }
+  }
+  v.result = pick; v.spinEnd = Date.now() + SPIN_MS;
+  emitLobby(room);
+}
+function launchMatch(room) {
+  const on = onlineSlots(room);
+  room.game.mapIdx = room.vote.result; room.vote = null;
+  if (on.length < MIN_PLAYERS) { goMenu(room); emitLobby(room); return; }
+  for (const s of on) { s.queue.length = 0; s.starve = 0; s.ai = null; }
+  room.startMatch(on);
+  emitLobby(room);
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const room of rooms.values()) {
+    const g = room.game;
+    if (g.state === 'MENU' && room.startAt && now >= room.startAt) beginVote(room);
+    else if (g.state === 'VOTE' && room.vote) {
+      const v = room.vote;
+      if (onlineSlots(room).length < MIN_PLAYERS) { goMenu(room); emitLobby(room); continue; }
+      if (v.result == null) {
+        const humans = onlineSlots(room).filter(s => !s.bot);
+        if (now >= v.endAt || humans.every(s => v.votes[s.pid] != null)) resolveVote(room);
+      } else if (now >= v.spinEnd) launchMatch(room);
+    }
+  }
+}, 100);
 
 function newSlot(room, socket, data) {
   const slot = {
@@ -310,29 +378,18 @@ io.on('connection', socket => {
     s.diff = k[(k.indexOf(s.diff) + 1) % k.length];
     emitLobby(c.room);
   });
-  socket.on('selectMap', dir => {
-    const c = ctx(socket); if (!c || !c.isHost || c.room.game.state !== 'MENU') return;
-    const n = PB.MAPS.length;
-    c.room.game.mapIdx = (c.room.game.mapIdx + (dir < 0 ? -1 : 1) + n) % n;
+  // ---- match flow ----
+  // Everyone readies up; the match starts by itself once all are ready.
+  socket.on('setReady', on => {
+    const c = ctx(socket); if (!c || c.room.game.state !== 'MENU') return;
+    c.slot.ready = typeof on === 'boolean' ? on : !c.slot.ready;
+    if (c.slot.ready && onlineSlots(c.room).length < MIN_PLAYERS) socket.emit('notice', 'Cần ít nhất ' + MIN_PLAYERS + ' người (thêm bot hoặc mời bạn).');
     emitLobby(c.room);
   });
-  socket.on('setMap', idx => {
-    const c = ctx(socket); if (!c || !c.isHost || c.room.game.state !== 'MENU') return;
-    if (Number.isInteger(idx) && idx >= 0 && idx < PB.MAPS.length) { c.room.game.mapIdx = idx; emitLobby(c.room); }
-  });
-
-  // ---- match flow (host only) ----
-  socket.on('startMatch', () => {
-    const c = ctx(socket); if (!c || c.room.game.state !== 'MENU') return;
-    if (!c.isHost) return socket.emit('notice', 'Chỉ chủ phòng mới được bắt đầu.');
-    const on = onlineSlots(c.room);
-    if (on.length < MIN_PLAYERS) return socket.emit('notice', 'Cần ít nhất ' + MIN_PLAYERS + ' người để bắt đầu.');
-    if (PB.MODES[c.room.game.mode].teams) {
-      const t1 = on.filter(s => (s.team || 1) === 1).length;
-      if (t1 === 0 || t1 === on.length) on.forEach((s, i) => { s.team = i % 2 ? 2 : 1; }); // one side empty: split evenly
-    }
-    for (const s of on) { s.queue.length = 0; s.starve = 0; s.ai = null; }
-    c.room.startMatch(on);
+  socket.on('vote', idx => {
+    const c = ctx(socket); const v = c && c.room.vote;
+    if (!v || c.room.game.state !== 'VOTE' || v.result != null || !Number.isInteger(idx) || idx < 0 || idx >= PB.MAPS.length) return;
+    v.votes[c.slot.pid] = idx;
     emitLobby(c.room);
   });
   socket.on('nextRound', () => {
@@ -477,7 +534,7 @@ function stepRoom(room) {
   }
   if (g.state === 'ROUND_OVER' && Date.now() - room.roundOverAt >= AUTO_NEXT_MS) nextRound(room);
   if (g.state === 'MATCH_OVER' && Date.now() - room.matchOverAt >= MATCH_OVER_AUTO_MS) { goMenu(room); emitLobby(room); }
-  if (g.state !== 'MENU' && g.tick % SNAP_EVERY === 0) broadcast(room);
+  if (g.state !== 'MENU' && g.state !== 'VOTE' && g.tick % SNAP_EVERY === 0) broadcast(room);
 }
 
 // Drop players whose grace period ran out; close empty rooms.

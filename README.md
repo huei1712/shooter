@@ -123,11 +123,24 @@ riêng cho từng súng, nổ, nhảy, trúng đạn, K.O., nhặt súng, kỹ n
 thắng/thua, cùng nhạc chiptune riêng cho từng map. `M` bật/tắt nhạc, `N`
 bật/tắt âm thanh (hoặc 2 nút trên thanh trên cùng ở phòng chờ).
 
+## Bắt đầu trận: sẵn sàng → bình chọn map
+
+- Mỗi người bấm **SẴN SÀNG** (hoặc `Enter`) ở phòng chờ; bấm lại để huỷ. Bot
+  luôn sẵn sàng. Khi **tất cả** người chơi đã sẵn sàng (và có ít nhất 2 người
+  tính cả bot) thì đếm ngược 2 giây rồi bắt đầu; ai huỷ, vào hoặc rời phòng
+  thì đếm ngược dừng lại.
+- Bắt đầu rồi mới **bình chọn map** (tối đa 15 giây, xong sớm nếu ai cũng đã
+  chọn; đổi ý được đến lúc hết giờ). Sau đó vòng quay chọn map theo số phiếu:
+  map nhiều phiếu dễ ra hơn (2 phiếu so với 1 phiếu = 67% / 33%), map ít phiếu
+  vẫn có thể ra, map **không ai chọn thì không bao giờ ra** (nếu không ai bình
+  chọn thì chọn ngẫu nhiên). Ở phòng chờ bấm vào ảnh map chỉ để xem trước.
+- Cả trận chơi trên map đã chọn; trận sau lại sẵn sàng và bình chọn lại.
+
 ## Luật phòng
 
-- Người tạo phòng là **chủ phòng**: chỉ chủ phòng được chọn map, bắt đầu trận,
-  sang vòng tiếp (`Enter`) và về phòng chờ (`Esc`).
-- Cần **ít nhất 2 người** mới bắt đầu được.
+- Người tạo phòng là **chủ phòng**: chọn chế độ, số vòng / thời gian, bật tắt
+  sự kiện map, thêm bot, sang vòng tiếp (`Enter`) và về phòng chờ (`Esc`).
+- Cần **ít nhất 2 người** (tính cả bot) mới bắt đầu được.
 - Chủ phòng thoát → quyền chủ phòng tự chuyển cho người vào sớm nhất.
 - Rớt mạng / lỡ reload trang: vào lại trong 15 giây là lấy lại đúng nhân vật
   (kể cả giữa trận).
@@ -140,10 +153,11 @@ bật/tắt âm thanh (hoặc 2 nút trên thanh trên cùng ở phòng chờ).
 - Di chuyển `A`/`D` · Nhảy `W` (nhảy đôi) · Giữ `S` để bắn (tự ngắm)
 - Chạm `F` dùng kỹ năng · Giữ `F` 2 giây để nạp đạn
 - `1`-`4` chat nhanh
-- `Enter` bắt đầu / vòng tiếp · `Esc` về phòng chờ (chủ phòng)
+- `Enter` sẵn sàng / huỷ (phòng chờ) · vòng tiếp · `Esc` về phòng chờ (chủ phòng)
 - Phím của P2 (mũi tên + `;`) và P3 (`IJKL` + `Shift`) bản gốc cũng dùng được.
 
-Ở phòng chờ: `A`/`D` hoặc bấm vào thẻ để chọn map, `Q`/`E` đổi màu, `Z`/`X`
+Ở phòng chờ: `A`/`D` hoặc bấm vào ảnh để xem trước map, ở màn bình chọn
+`←`/`→`/`↑`/`↓` + `Enter` hoặc bấm vào map để bỏ phiếu, `Q`/`E` đổi màu, `Z`/`X`
 đổi phụ kiện, `F` đổi kỹ năng (hoặc bấm các mũi tên bằng chuột).
 
 ## Chống lag

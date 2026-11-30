@@ -1273,7 +1273,7 @@ function drawHUD(players, snap) {
     { size: 11, fill: 'rgba(0,0,0,0.5)', stroke: 'rgba(255,120,120,0.45)', text: '#ff9a9a', hover: '#ff5a5a', hoverText: '#ffffff' },
     () => leaveRoom(curState === 'PLAYING'));
   uiButton(W / 2 + 166, H - 31, 34, 24, '⚙', { size: 13, fill: 'rgba(0,0,0,0.5)', stroke: 'rgba(255,255,255,0.3)' }, openSettings);
-  if (isHost()) txt('ESC: MAP SELECT', W - 20, H - 12, 13, '#cfd6e6', 'right');
+  if (isHost()) txt('ESC: VỀ PHÒNG CHỜ', W - 20, H - 12, 13, '#cfd6e6', 'right');
 
   for (const p of players) { // off-screen (above) markers
     if (!p.alive || p.y + PH > 0) continue;
@@ -1643,9 +1643,10 @@ function renderAttract() {
   canvas.style.cursor = 'default';
 }
 
+let previewMap = 0; // the map shown in the lobby (just a preview: the map is voted when the match starts)
 function renderLobby() {
   uiButtons = [];
-  const m = MAPS[lobby.mapIdx], host = isHost();
+  const m = MAPS[previewMap], host = isHost();
   ctx.drawImage(m.bg, 0, 0); drawSkyFx(m); ctx.drawImage(m.layer, 0, 0);
   ctx.fillStyle = 'rgba(4,5,12,0.6)'; ctx.fillRect(0, 0, W, H);
 
@@ -1724,7 +1725,7 @@ function renderLobby() {
 
   // ---- map ----
   const mx = 440, my = 92, mw = 400, mh = 500;
-  panel(mx, my, mw, mh, 'MAP', '#4dff88');
+  panel(mx, my, mw, mh, 'MAP  ·  BÌNH CHỌN KHI BẮT ĐẦU', '#4dff88');
   const px = mx + 16, py = my + 52, pw = mw - 32, ph = Math.round(pw * H / W);
   ctx.save(); rr(px, py, pw, ph, 8); ctx.clip(); ctx.drawImage(m.bg, px, py, pw, ph); ctx.drawImage(m.layer, px, py, pw, ph); ctx.restore();
   rr(px, py, pw, ph, 8); ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; ctx.stroke();
@@ -1742,17 +1743,17 @@ function renderLobby() {
   }
   let hoverName = '';
   MAPS.forEach((mm, i) => {
-    const tx = px + (i % 5) * 74, ty = py + ph + 66 + Math.floor(i / 5) * 50, tw = 68, th = 42, sel = i === lobby.mapIdx;
-    const hov = host && !sel && inRect({ x: tx, y: ty, w: tw, h: th }, mouse.x, mouse.y);
+    const tx = px + (i % 5) * 74, ty = py + ph + 66 + Math.floor(i / 5) * 50, tw = 68, th = 42, sel = i === previewMap;
+    const hov = !sel && inRect({ x: tx, y: ty, w: tw, h: th }, mouse.x, mouse.y);
     if (hov) hoverName = mm.name;
     ctx.save(); rr(tx, ty, tw, th, 5); ctx.clip(); ctx.drawImage(mm.thumb, tx, ty, tw, th);
     if (!sel) { ctx.fillStyle = hov ? 'rgba(0,0,0,0.1)' : 'rgba(0,0,0,0.45)'; ctx.fillRect(tx, ty, tw, th); }
     ctx.restore();
     rr(tx, ty, tw, th, 5); ctx.strokeStyle = sel ? '#ffffff' : hov ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.15)'; ctx.lineWidth = sel ? 2.5 : 1; ctx.stroke();
-    if (host && !sel) addBtn(tx, ty, tw, th, () => socket.emit('setMap', i));
+    if (!sel) addBtn(tx, ty, tw, th, () => { previewMap = i; });
   });
-  txt(host ? (hoverName ? '▶ ' + hoverName : 'Bấm để chọn map  ·  A / D') : 'Chủ phòng đang chọn map',
-    mx + mw / 2, my + mh - 16, 12, hoverName ? '#ffffff' : '#6a7186');
+  txt(hoverName ? '▶ ' + hoverName : 'Xem trước map · mọi người cùng bình chọn khi bắt đầu',
+    mx + mw / 2, my + mh - 16, 11, hoverName ? '#ffffff' : '#6a7186');
 
   // ---- players ----
   const qx = 856, qy = 92, qw = 400, qh = 500;
@@ -1775,7 +1776,7 @@ function renderLobby() {
       continue;
     }
     const info = infoFor(s.pid), isMe = s.pid === myPid;
-    rr(x, y, w, 48, 8); ctx.fillStyle = isMe ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.04)'; ctx.fill();
+    rr(x, y, w, 48, 8); ctx.fillStyle = s.ready ? 'rgba(77,255,136,0.09)' : isMe ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.04)'; ctx.fill();
     if (isMe) { ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1; ctx.stroke(); }
     ctx.globalAlpha = s.off ? 0.4 : 1;
     const teamMode = MODES[lobby.mode] && MODES[lobby.mode].teams;
@@ -1798,6 +1799,11 @@ function renderLobby() {
       if (host) uiButton(tx, y + 7, 46, 18, d.label, { size: 10, fill: hexA(d.color, 0.2), stroke: hexA(d.color, 0.6), text: d.color, hover: d.color, hoverText: '#0a0b12' }, () => socket.emit('botDiff', s.pid));
       else pillText(tx, y + 20, d.label, hexA(d.color, 0.2), d.color, 10);
       if (host) uiButton(x + w - 24, y + 4, 18, 18, '×', { size: 14, fill: 'rgba(255,90,90,0.12)', text: '#ff9a9a', hover: '#ff5a5a', hoverText: '#ffffff' }, () => socket.emit('removeBot', s.pid));
+    }
+    if (s.ready || !s.off) { // ready check on the avatar
+      ctx.fillStyle = s.ready ? '#4dff88' : '#3a3f52'; ctx.beginPath(); ctx.arc(x + 40, y + 12, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#0d0f1b'; ctx.lineWidth = 2; ctx.stroke();
+      txt(s.ready ? '✔' : '…', x + 40, y + 16, 10, s.ready ? '#06210f' : '#cfd6e6');
     }
     drawUtilIcon(s.util, x + 50, y + 26);
     txt(UTILS[s.util].name, x + 70, y + 39, 11, UTILS[s.util].color, 'left');
@@ -1836,11 +1842,15 @@ function renderLobby() {
       : { size: 11, fill: 'rgba(255,255,255,0.08)', stroke: 'rgba(255,255,255,0.2)', text: '#cfd6e6' },
     host ? () => socket.emit('setPublic', !lobby.public) : null);
   uiButton(pubx + 134, 634, 118, 30, '⚙ CÀI ĐẶT', { size: 11, fill: 'rgba(255,255,255,0.1)', stroke: 'rgba(255,255,255,0.25)' }, openSettings);
-  const ready = onlineCount() >= 2, bx = W - 44 - 300;
-  if (host && ready) uiButton(bx, 620, 300, 54, 'BẮT ĐẦU  ▶',
-    { size: 20, fill: '#4dff88', text: '#06210f', hover: '#9affbe', hoverText: '#06210f' }, () => socket.emit('startMatch'));
-  else uiButton(bx, 620, 300, 54, !ready ? (host ? 'THÊM BOT HOẶC MỜI BẠN' : 'CẦN ÍT NHẤT 2 NGƯỜI') : `ĐỢI ${infoFor(lobby.host).name.toUpperCase()} BẮT ĐẦU...`, { size: 13 }, null);
-  if (host && ready) txt('hoặc nhấn ENTER', bx + 150, 684, 10, '#6a7186');
+  const enough = onlineCount() >= 2, bx = W - 44 - 300, imReady = !!(me && me.ready);
+  const humans = lobby.slots.filter(s => !s.bot && !s.off), nReady = humans.filter(s => s.ready).length;
+  const startLeft = lobby.startIn ? Math.max(0, lobby.startIn - (performance.now() - lobby.at)) : 0;
+  if (!imReady) uiButton(bx, 616, 300, 50, 'SẴN SÀNG  ✔',
+    { size: 20, fill: '#4dff88', text: '#06210f', hover: '#9affbe', hoverText: '#06210f' }, () => socket.emit('setReady', true));
+  else uiButton(bx, 616, 300, 50, startLeft > 0 ? `BẮT ĐẦU SAU ${Math.ceil(startLeft / 1000)}...` : 'ĐÃ SẴN SÀNG · BẤM ĐỂ HUỶ',
+    { size: startLeft > 0 ? 18 : 13, fill: startLeft > 0 ? '#ffd84a' : 'rgba(77,255,136,0.15)', stroke: 'rgba(77,255,136,0.6)', text: startLeft > 0 ? '#1a1400' : '#7dffa6', hover: '#ff8a8a', hoverText: '#1a0000' },
+    () => socket.emit('setReady', false));
+  txt(!enough ? 'cần ít nhất 2 người · thêm bot hoặc mời bạn' : `${nReady}/${humans.length} người sẵn sàng · ENTER`, bx + 150, 682, 10, !enough ? '#ffd84a' : '#8890a4');
 
   if (toastT > 0) {
     ctx.globalAlpha = Math.min(1, toastT * 2);
@@ -1873,6 +1883,76 @@ function drawLevelBadge(x, y) {
   const qd = Progress.quests.filter(q => q.done).length;
   if (qd < 3) { ctx.fillStyle = '#ff5a5a'; ctx.beginPath(); ctx.arc(x + 190, y + 6, 6, 0, Math.PI * 2); ctx.fill(); txt(String(3 - qd), x + 190, y + 10, 9, '#ffffff'); }
   addBtn(x, y, 196, 40, openProfile);
+}
+
+// =====================================================================
+//  MAP VOTE - everyone picks a map; more votes = more likely, 0 votes = never
+// =====================================================================
+let voteCursor = 0, spinTick = -1;
+function castVote(i) { socket.emit('vote', i); Audio8.play('click'); }
+function renderVote() {
+  uiButtons = [];
+  const v = lobby.vote || { votes: [], endIn: 0, result: null, spinIn: 0 }, el = performance.now() - lobby.at;
+  const tally = new Array(MAPS.length).fill(0), voters = MAPS.map(() => []);
+  for (const [pid, m] of v.votes) { tally[m]++; voters[m].push(pid); }
+  const total = tally.reduce((a, b) => a + b, 0), mine = (v.votes.find(x => x[0] === myPid) || [])[1];
+  const resolved = v.result != null, spinLeft = resolved ? Math.max(0, v.spinIn - el) : 0;
+  // roulette: walk over the voted maps, slowing down, and stop on the result as the spin ends
+  let lit = -1;
+  if (resolved) {
+    const cands = tally.map((n, i) => (n ? i : -1)).filter(i => i >= 0);
+    const pool = cands.length ? cands : MAPS.map((_, i) => i);
+    const steps = 14 + pool.length, k = 1 - spinLeft / 2600, eased = 1 - Math.pow(1 - Math.min(1, k), 3);
+    const step = Math.min(steps - 1, Math.floor(eased * steps));
+    const end = pool.indexOf(v.result);
+    lit = pool[((end - (steps - 1 - step)) % pool.length + pool.length * 50) % pool.length];
+    if (step !== spinTick) { spinTick = step; Audio8.play(step === steps - 1 ? 'capture' : 'click'); }
+  }
+  const bgMap = MAPS[resolved ? lit : mine != null ? mine : voteCursor];
+  ctx.drawImage(bgMap.bg, 0, 0); ctx.drawImage(bgMap.layer, 0, 0);
+  ctx.fillStyle = 'rgba(4,5,12,0.74)'; ctx.fillRect(0, 0, W, H);
+
+  txt('BÌNH CHỌN MAP', W / 2, 54, 32, '#ffffff');
+  txt(`${MODES[lobby.mode].name}  ·  map nhiều phiếu dễ ra hơn · map không ai chọn sẽ không ra`, W / 2, 80, 12, '#8890a4');
+  if (!resolved) {
+    const left = Math.max(0, v.endIn - el);
+    bar(W / 2 - 200, 92, 400, 6, left / 15000, left < 4000 ? '#ff6a6a' : '#ffd84a');
+    txt(`còn ${Math.ceil(left / 1000)}s`, W / 2 + 214, 99, 11, '#cfd6e6', 'left');
+  }
+  const cw = 224, ch = 206, gap = 16, x0 = (W - (5 * cw + 4 * gap)) / 2;
+  MAPS.forEach((mm, i) => {
+    const x = x0 + (i % 5) * (cw + gap), y = 116 + Math.floor(i / 5) * (ch + gap);
+    const hov = !resolved && inRect({ x, y, w: cw, h: ch }, mouse.x, mouse.y);
+    if (hov) voteCursor = i;
+    const isMine = mine === i, cur = !resolved && voteCursor === i, isLit = lit === i, done = resolved && spinLeft <= 0 && i === v.result;
+    const dim = resolved && !isLit;
+    ctx.save(); ctx.globalAlpha = dim ? (tally[i] ? 0.55 : 0.25) : 1;
+    rr(x, y, cw, ch, 10); ctx.fillStyle = isMine ? 'rgba(77,255,136,0.12)' : 'rgba(13,15,27,0.92)'; ctx.fill();
+    ctx.strokeStyle = isLit ? '#ffd84a' : isMine ? '#4dff88' : cur ? 'rgba(255,255,255,0.7)' : 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = isLit ? 4 : isMine || cur ? 2 : 1; ctx.stroke();
+    ctx.save(); rr(x + 8, y + 8, cw - 16, 112, 7); ctx.clip(); ctx.drawImage(mm.thumb, x + 8, y + 8, cw - 16, 112); ctx.restore();
+    txt(mm.name.toUpperCase(), x + 12, y + 142, 15, '#ffffff', 'left');
+    const pct = total ? Math.round(tally[i] / total * 100) : 0;
+    txt(tally[i] ? `${tally[i]} phiếu · ${pct}%` : '0 phiếu', x + cw - 12, y + 142, 11, tally[i] ? '#ffd84a' : '#5a6176', 'right');
+    if (total) { rr(x + 12, y + 152, cw - 24, 5, 2.5); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fill(); if (tally[i]) { rr(x + 12, y + 152, (cw - 24) * tally[i] / total, 5, 2.5); ctx.fillStyle = '#ffd84a'; ctx.fill(); } }
+    voters[i].slice(0, 8).forEach((pid, k) => drawSprite(infoFor(pid), x + 22 + k * 25, y + 196, 0.75, pid));
+    if (isMine) pillText(x + cw - 64, y + 196, 'BẠN ✔', '#4dff88', '#06210f', 10);
+    ctx.restore();
+    if (done) { ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time * 10); rr(x - 4, y - 4, cw + 8, ch + 8, 13); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke(); ctx.globalAlpha = 1; }
+    if (!resolved) addBtn(x, y, cw, ch, () => castVote(i));
+  });
+  if (resolved) {
+    if (spinLeft <= 0) {
+      rr(W / 2 - 260, H / 2 - 40, 520, 76, 16); ctx.fillStyle = 'rgba(8,10,18,0.92)'; ctx.fill(); ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 2; ctx.stroke();
+      txt('MAP: ' + MAPS[v.result].name.toUpperCase(), W / 2, H / 2 + 10, 34, '#ffd84a');
+    } else txt('ĐANG QUAY...', W / 2, H - 28, 16, '#ffd84a');
+  } else {
+    const waiting = lobby.slots.filter(s => !s.bot && !s.off && !v.votes.some(x => x[0] === s.pid)).map(s => s.name);
+    txt(mine == null ? 'Bấm vào map muốn chơi (hoặc ←/→ rồi ENTER) · đổi ý thoải mái trước khi hết giờ' : waiting.length ? 'Đang chờ: ' + waiting.join(', ') : 'Mọi người đã chọn!',
+      W / 2, H - 28, 13, mine == null ? '#ffffff' : '#8890a4');
+  }
+  if (toastT > 0) { rr(W / 2 - 220, 6, 440, 26, 13); ctx.fillStyle = 'rgba(255,216,74,0.95)'; ctx.fill(); txt(toast, W / 2, 24, 12, '#1a1400'); }
+  canvas.style.cursor = uiButtons.some(b => inRect(b, mouse.x, mouse.y)) ? 'pointer' : 'default';
 }
 
 function copyInvite() {
@@ -2028,6 +2108,9 @@ socket.on('joined', d => {
 });
 socket.on('lobby', d => {
   if (!joined) return;
+  d.at = performance.now();
+  if (d.state === 'VOTE' && curState !== 'VOTE') { voteCursor = previewMap; spinTick = -1; }
+  if (d.vote && d.vote.result != null && !(lobby.vote && lobby.vote.result != null)) spinTick = -1;
   lobby = d;
   infoCache.clear();
   for (const s of d.slots) {
@@ -2356,13 +2439,22 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (curState === 'MENU') {
     if (K_UTIL.has(e.code)) socket.emit('setUtil', 1);
-    else if (K_LEFT.has(e.code)) { if (isHost()) socket.emit('selectMap', -1); }
-    else if (K_RIGHT.has(e.code)) { if (isHost()) socket.emit('selectMap', 1); }
+    else if (K_LEFT.has(e.code)) previewMap = (previewMap + MAPS.length - 1) % MAPS.length;
+    else if (K_RIGHT.has(e.code)) previewMap = (previewMap + 1) % MAPS.length;
     else if (e.code === 'KeyQ') socket.emit('setColor', -1);
     else if (e.code === 'KeyE') socket.emit('setColor', 1);
     else if (e.code === 'KeyZ') cycleAcc(-1);
     else if (e.code === 'KeyX') cycleAcc(1);
-    else if (isStart(e.code)) socket.emit('startMatch');
+    else if (isStart(e.code)) { const me = lobby.slots.find(s => s.pid === myPid); socket.emit('setReady', !(me && me.ready)); }
+    return;
+  }
+  if (curState === 'VOTE') {
+    if (K_LEFT.has(e.code)) voteCursor = (voteCursor + MAPS.length - 1) % MAPS.length;
+    else if (K_RIGHT.has(e.code)) voteCursor = (voteCursor + 1) % MAPS.length;
+    else if (K_JUMP.has(e.code)) voteCursor = (voteCursor + MAPS.length - 5) % MAPS.length;
+    else if (K_SHOOT.has(e.code)) voteCursor = (voteCursor + 5) % MAPS.length;
+    else if (isStart(e.code)) castVote(voteCursor);
+    else if (e.code === 'Escape' && isHost()) socket.emit('toMenu');
     return;
   }
   if (e.code === 'F3') { e.preventDefault(); showDebug = !showDebug; settings.net = showDebug; saveSettings(); return; }
@@ -2724,7 +2816,7 @@ function tick(now) {
     else if (pred.reload <= 0 && lastReload > 0 && pred.alive) Audio8.play('reloaded');
     lastReload = pred.reload;
   } else lastReload = 0;
-  Audio8.setSong((!joined && !reconnecting) || curState === 'MENU' ? 'lobby' : THEMES[MAPS[(newest || lobby).mapIdx].theme] ? MAPS[(newest || lobby).mapIdx].theme : 'lobby');
+  Audio8.setSong((!joined && !reconnecting) || curState === 'MENU' || curState === 'VOTE' ? 'lobby' : THEMES[MAPS[(newest || lobby).mapIdx].theme] ? MAPS[(newest || lobby).mapIdx].theme : 'lobby');
   const k = Math.exp(-dt * 14);
   corrX *= k; corrY *= k;
   updateParticles(dt);
@@ -2733,6 +2825,7 @@ function tick(now) {
   ctx.globalAlpha = 1;
   if (!joined && !reconnecting) renderAttract();
   else if (curState === 'MENU') renderLobby();
+  else if (curState === 'VOTE') renderVote();
   else if (newest && clockOffset !== null) renderGame(now);
   else if (reconnecting) renderAttract();
   // otherwise a match is just starting and its first snapshot is a few ms away: keep the last frame

@@ -1273,7 +1273,7 @@ function createGame() {
   function update(dt, slots, take) {
     game.tick++;
     game.time += dt;
-    if (game.state === 'MENU' || game.state === 'MATCH_OVER') return;
+    if (game.state === 'MENU' || game.state === 'MATCH_OVER' || game.state === 'VOTE') return;
     game.shake = Math.max(0, game.shake - dt * 30);
     game.bannerT = Math.max(0, game.bannerT - dt);
     if (game.countdown > 0) {
