@@ -50,7 +50,7 @@ function canSee(map, p, o) {
 }
 
 function newBrain() {
-  return { t: 0, seeT: 0, sees: false, move: 0, shoot: false, jumpHold: 0, jumpNow: false, airJumpAt: 0, util: 0, lastHp: 100, strafe: 1, strafeT: 0, stuck: 0, lastX: 0 };
+  return { t: 0, seeT: 0, sees: false, underT: 0, detourT: 0, detourDir: 0, ignore: new Map(), move: 0, shoot: false, jumpHold: 0, jumpNow: false, airJumpAt: 0, util: 0, lastHp: 100, strafe: 1, strafeT: 0, stuck: 0, lastX: 0 };
 }
 
 // Slower, "human" decisions a few times a second.
@@ -63,23 +63,43 @@ function decide(room, p, s, cfg) {
     const d = Math.hypot(o.x + PW / 2 - cx, o.y + PH / 2 - cy);
     if (d < td) { td = d; target = o; }
   }
+  const ignored = key => (ai.ignore.get(key) || 0) > g.time; // things we couldn't reach lately
   let crate = null, cd = Infinity;
-  for (const c of g.crates) { const d = Math.hypot(c.x - cx, c.y - cy); if (d < cd) { cd = d; crate = c; } }
+  for (const c of g.crates) { if (ignored('c' + c.id)) continue; const d = Math.hypot(c.x - cx, c.y - cy); if (d < cd) { cd = d; crate = c; } }
 
   if (Math.random() < cfg.idle) { ai.move = 0; ai.shoot = false; return; }
 
   // pickups worth a detour: health when hurt, armor when bare, speed when close
   let pick = null, pd = Infinity;
   for (const k of g.pickups || []) {
+    if (ignored('k' + k.id)) continue;
     const d = Math.hypot(k.x - cx, k.y - cy);
     const want = k.kind === 'health' ? (p.hp < 60 ? 700 : 0) : k.kind === 'armor' ? (p.armor < 20 ? 400 : 0) : 280;
     if (d < want && d < pd) { pd = d; pick = k; }
   }
 
   // where to go
-  let goalX = cx, goalY = cy;
-  if (pick) { goalX = pick.x; goalY = pick.y; }
-  else if (crate && (cd < 320 || (p.gun === 'pistol' && cd < 800))) { goalX = crate.x; goalY = crate.y; }
+  let goalX = cx, goalY = cy, objective = false;
+  const flags = g.flags;
+  if (p.zombie) { // claws only: run them down
+    if (target) { goalX = target.x + PW / 2; goalY = target.y + PH / 2; objective = true; }
+  } else if (g.mode === 'koth' && g.hill && !(target && td < 160)) {
+    goalX = g.hill.x + g.hill.w / 2; goalY = g.hill.y + g.hill.h - PH / 2; objective = true;
+  } else if (g.mode === 'ctf' && flags) {
+    const own = flags[p.team], foe = flags[p.team === 1 ? 2 : 1];
+    const ownHome = own.x === own.home.x && own.y === own.home.y;
+    let goal = null;
+    if (p.flag) goal = own.home;                                       // bring it home
+    else if (own.carrier != null) { const c = g.players.find(o => o.id === own.carrier); if (c) goal = { x: c.x + PW / 2, y: c.y + PH }; } // chase the thief
+    else if (!ownHome) goal = own;                                    // return our dropped flag
+    else if (p.id % 2 === 0 || foe.carrier == null) goal = foe.carrier == null ? foe : own.home; // attack, or escort/defend
+    else goal = own.home;
+    if (goal && !(target && td < 140 && !p.flag)) { goalX = goal.x; goalY = goal.y - PH / 2; objective = true; }
+  }
+  let goalKey = null;
+  if (objective) { /* mode objective beats everything else */ }
+  else if (pick) { goalX = pick.x; goalY = pick.y; goalKey = 'k' + pick.id; }
+  else if (crate && (cd < 320 || (p.gun === 'pistol' && cd < 800))) { goalX = crate.x; goalY = crate.y; goalKey = 'c' + crate.id; }
   else if (target && !canSee(map, p, target)) { // behind a wall: go around it instead of shooting the wall
     goalX = target.x + PW / 2; goalY = target.y + PH / 2;
     if (Math.abs(goalX - cx) < 40 && p.onGround && Math.random() < 0.5 && (!map.open || ledgeAbove(map, Math.floor(cx / TILE), Math.floor((p.y + PH) / TILE), 0))) { ai.jumpNow = true; ai.jumpHold = 40; ai.airJumpAt = 0.3; }
@@ -94,6 +114,15 @@ function decide(room, p, s, cfg) {
     }
     goalY = target.y + PH / 2;
   }
+  // Right under (or over) something we can't jump up / drop down to: walk off to one side for a moment
+  // (to reach a stepping platform), and give up on that pickup / crate for a while.
+  const under = Math.abs(goalX - cx) < 48 && Math.abs(goalY - cy) > 90; // straight above or below us
+  if (under && p.onGround) ai.underT += cfg.react; else if (!under) ai.underT = 0;
+  if (ai.underT > 1.2) {
+    ai.underT = 0; ai.detourT = 1.1; ai.detourDir = ai.detourDir ? -ai.detourDir : (Math.random() < 0.5 ? -1 : 1);
+    if (goalKey) ai.ignore.set(goalKey, g.time + 8);
+  }
+  if (ai.detourT > 0) { ai.detourT -= cfg.react; goalX = cx + ai.detourDir * 220; }
   ai.move = Math.abs(goalX - cx) < 14 ? 0 : Math.sign(goalX - cx);
 
   // climb toward a higher goal - on void maps only if there's a ledge to land on
@@ -115,7 +144,8 @@ function decide(room, p, s, cfg) {
     ai.strafe = -ai.strafe; ai.move = ai.strafe;
   }
 
-  ai.shoot = !!target && td < GUNS[p.gun].range * 0.92 && Math.random() < cfg.shoot;
+  ai.shoot = !p.zombie && !!target && td < GUNS[p.gun].range * 0.92 && Math.random() < cfg.shoot;
+  if (p.zombie && target && target.y < p.y - 40 && p.onGround && Math.random() < 0.6 && (!map.open || ledgeAbove(map, col, feetRow, ai.move))) { ai.jumpNow = true; ai.jumpHold = 40; ai.airJumpAt = 0.3; }
 
   // utility
   if (!ai.util && p.utilT <= 0 && p.utilCd <= 0 && Math.random() < cfg.util) {

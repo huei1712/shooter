@@ -8,7 +8,7 @@
 // =====================================================================
 const PBW = window.PB;
 const { W, H, TILE, COLS, ROWS, PW, PH, MAX_HP, STEP, GUNS, UTILS, UTIL_KEYS, THEMES, MAPS, COLORS, ACCESSORIES, ACC_NAMES,
-  TAP_MAX, RELOAD_HOLD, LOW_AMMO, JUMP_BUFFER, IN, MAX_ROOM_PLAYERS, MODES, MODE_KEYS, TEAMS, PICKUPS, MAX_ARMOR } = PBW;
+  TAP_MAX, RELOAD_HOLD, LOW_AMMO, JUMP_BUFFER, IN, MAX_ROOM_PLAYERS, MODES, MODE_KEYS, TEAMS, PICKUPS, MAX_ARMOR, EVENTS, KILL_FX, KILL_FX_KEYS } = PBW;
 const { clamp, rand, rng, tileAt, angLerp } = PBW;
 
 const canvas = document.getElementById('game');
@@ -403,6 +403,10 @@ function sfxFor(ev) {
     case 'tp': Audio8.play('tp', { pan, vol: own ? 1 : 0.6, throttle: 0.2, key: 'tp' + ev.pid }); break;
     case 'frost': Audio8.play('frost', { pan, throttle: 0.08, key: 'frost' }); break;
     case 'catch': if (own) Audio8.play('catch', { pan }); break;
+    case 'event': Audio8.play('event'); break;
+    case 'hill': Audio8.play('hill'); break;
+    case 'flag': Audio8.play(ev.f === 'cap' ? 'capture' : ev.f === 'take' ? 'flagTake' : 'flagReturn', { pan }); break;
+    case 'kill': if (ev.g === 'infect') Audio8.play('infect', { pan }); break;
   }
 }
 
@@ -436,6 +440,7 @@ function applyEvent(ev, dx = 0, dy = 0) {
       for (let i = 0; i < 34; i++)
         addP({ x: ev.x, y: ev.y, vx: rand(-380, 380), vy: rand(-520, 120), grav: 1100, fr: 0.6, life: rand(0.6, 1.1), size: rand(3, 6), color: i % 3 ? ev.color : ev.dark });
       addP({ type: 'text', x: ev.x, y: ev.y - 30, vy: -40, life: 1.2, text: 'K.O.', color: '#ffffff', size: 26 });
+      if (ev.by != null && ev.g !== 'infect') killFx(infoFor(ev.by).kfx, ev.x, ev.y);
       if (ev.v != null) { killFeed.unshift({ v: ev.v, by: ev.by, g: ev.g, fell: ev.fell, t: time }); if (killFeed.length > 5) killFeed.pop(); }
       break;
     }
@@ -470,6 +475,15 @@ function applyEvent(ev, dx = 0, dy = 0) {
       for (let i = 0; i < 5; i++) addP({ x: ev.x, y: ev.y, vx: rand(-90, 90), vy: rand(-90, 60), life: rand(0.2, 0.4), size: rand(2, 4), color: i % 2 ? '#9ef0ff' : '#ffffff', shrink: true });
       break;
     case 'catch': sparks(ev.x, ev.y, '#ffb84d', 5); break;
+    case 'event': eventBanner = { type: ev.type, t: time }; break;
+    case 'flag': {
+      const c = TEAMS[ev.team].color, who = ev.pid != null ? infoFor(ev.pid).name : '';
+      const msg = ev.f === 'take' ? `${who} cướp cờ ${TEAMS[ev.team].name}!` : ev.f === 'cap' ? `${who} ghi điểm cho đội ${TEAMS[ev.team].name}!` : ev.f === 'drop' ? `Cờ ${TEAMS[ev.team].name} bị rơi!` : `Cờ ${TEAMS[ev.team].name} đã về nhà`;
+      toast = msg; toastT = 2.2;
+      addP({ type: 'ring', x: ev.x, y: ev.y - 16, r0: 6, r1: ev.f === 'cap' ? 90 : 40, life: 0.5, color: c });
+      if (ev.f === 'cap') for (let i = 0; i < 30; i++) addP({ x: ev.x, y: ev.y - 20, vx: rand(-260, 260), vy: rand(-420, -80), grav: 700, life: rand(0.6, 1.1), size: rand(3, 5), color: i % 2 ? c : '#ffffff', shrink: true });
+      break;
+    }
   }
 }
 
@@ -518,6 +532,9 @@ function drawGunShape(key, loaded, spin = 0) {
     case 'frost':
       F(-6, -2, 7, 5, '#2b3a4a'); F(1, -4, 18, 7, '#3d5a73'); F(1, -4, 18, 2, '#5f87a8'); F(19, -2, 7, 3, '#20303c');
       F(4, -1, 14, 1, loaded ? '#9ef0ff' : '#2a4a55'); F(8, 3, 4, 6, '#20303c'); F(25, -3, 2, 5, '#9ef0ff'); break;
+    case 'thunder':
+      F(-6, -3, 8, 6, '#5a4a10'); F(2, -5, 22, 9, '#c9a227'); F(2, -5, 22, 2, '#ffe680'); F(24, -3, 8, 5, '#8a6d10');
+      F(6, -1, 16, 1, loaded ? '#fff6b0' : '#6a5a20'); F(8, 4, 4, 6, '#5a4a10'); F(31, -4, 2, 7, loaded ? '#ffe14d' : '#6a5a20'); break;
     case 'boomerang':
       if (loaded) { F(4, -9, 4, 10, '#ffb84d'); F(4, -2, 12, 4, '#ffb84d'); F(5, -8, 1, 8, '#a8641f'); }
       F(2, 1, 4, 6, '#6a3f1f'); break;
@@ -646,7 +663,8 @@ function drawPlayer(p, idx, info, isMe) {
   }
   if (p.speedT > 0 && Math.abs(p.vx) > 120 && Math.random() < 0.5) // speed boost: yellow streaks
     addP({ x: cx - Math.sign(p.vx) * 10, y: p.y + rand(6, PH - 4), vx: -p.vx * 0.2, life: 0.18, size: 3, color: '#ffe04d', shrink: true });
-  if (p.frozen > 0) {
+  if (p.frozen > 0 && p.zombie) txt('THỨC DẬY SAU ' + Math.ceil(p.frozen), cx, p.y - 30, 14, '#7dff5a');
+  else if (p.frozen > 0) {
     ctx.fillStyle = 'rgba(160,225,255,0.35)'; ctx.fillRect(p.x - 5, p.y - 4, PW + 10, PH + 6);
     ctx.strokeStyle = 'rgba(220,245,255,0.9)'; ctx.lineWidth = 2; ctx.strokeRect(p.x - 5, p.y - 4, PW + 10, PH + 6);
     ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(p.x - 2, p.y, 3, 10); ctx.fillRect(p.x + 2, p.y - 1, 6, 3);
@@ -700,7 +718,7 @@ function drawPlayer(p, idx, info, isMe) {
     ctx.fillStyle = tc; ctx.fillRect(hx - nw / 2 - 2, hy - 3, nw + 4, 2);
     ctx.beginPath(); ctx.moveTo(hx - nw / 2 - 10, hy - 11); ctx.lineTo(hx - nw / 2 - 5, hy - 7); ctx.lineTo(hx - nw / 2 - 10, hy - 3); ctx.closePath(); ctx.fill();
   }
-  ctx.fillStyle = info.color; ctx.fillText(info.name, hx, hy - 4);
+  ctx.fillStyle = p.zombie ? '#9dff6a' : info.color; ctx.fillText((p.zombie ? '🧟 ' : '') + info.name, hx, hy - 4);
   drawEmote(p.id, hx, p.y - (isMe ? 84 : 40));
   if (p.reload > 0) {
     const t = 1 - p.reload / g.reload;
@@ -717,13 +735,28 @@ function drawPlayer(p, idx, info, isMe) {
 }
 
 // Body + gun in world coordinates (shared by the normal draw and the outline pass).
+const ZOMBIE_INFO = { color: '#7cc85a', dark: '#3f6e2c' };
 function paintCharacter(p, info, bob, white, air, moving, pv, a) {
+  if (p.zombie) info = Object.assign({}, info, ZOMBIE_INFO);
   ctx.save();
   ctx.translate(Math.round(p.x + PW / 2), Math.round(p.y + PH));
   ctx.scale(p.facing * (1 + p.squash * 0.5), 1 - p.squash);
   ctx.translate(-11, -40);
   drawBody(info, bob, white, air, moving, p.vy, p.runPhase);
+  if (p.zombie) { // red eyes, torn clothes
+    ctx.fillStyle = white ? '#fff' : '#ff2a2a'; ctx.fillRect(14, 4 + bob * 2, 2, 2); ctx.fillRect(10, 4 + bob * 2, 2, 2);
+    ctx.fillStyle = '#2a4a1c'; ctx.fillRect(6, 18 + bob * 2, 2, 4); ctx.fillRect(12, 22 + bob * 2, 2, 2);
+  }
   ctx.restore();
+  if (p.zombie) { // arms reaching forward instead of a gun
+    const f = p.facing, sway = Math.sin(time * 6 + p.id) * 1.5;
+    ctx.fillStyle = white ? '#ffffff' : '#5e9e42';
+    ctx.fillRect(pv.x + (f > 0 ? 0 : -16), pv.y - 2 + sway, 16, 4);
+    ctx.fillRect(pv.x + (f > 0 ? 2 : -18), pv.y + 4 - sway, 16, 4);
+    ctx.fillStyle = white ? '#ffffff' : '#a6e07c';
+    ctx.fillRect(pv.x + (f > 0 ? 14 : -18), pv.y - 2 + sway, 4, 4); ctx.fillRect(pv.x + (f > 0 ? 16 : -20), pv.y + 4 - sway, 4, 4);
+    return;
+  }
   ctx.save();
   ctx.translate(pv.x, pv.y);
   ctx.rotate(a);
@@ -738,7 +771,7 @@ function paintCharacter(p, info, bob, white, air, moving, pv, a) {
 const HL_ALLY = '#3dff7a', HL_ENEMY = '#ff3b3b';
 let hlMyTeam = 0; // set every frame from your own player (0 = free-for-all or spectating)
 function highlightFor(p, isMe) {
-  if (newest && newest.mode === 'team' && hlMyTeam) return p.team === hlMyTeam ? HL_ALLY : HL_ENEMY;
+  if (newest && (MODES[newest.mode].teams || newest.mode === 'zombie') && hlMyTeam) return p.team === hlMyTeam ? HL_ALLY : HL_ENEMY;
   return isMe ? HL_ALLY : null;
 }
 const HL_W = 140, HL_H = 120, HL_FX = 70, HL_FY = 96; // off-screen box, feet at (HL_FX, HL_FY)
@@ -838,6 +871,7 @@ function drawPickup(k) {
 
 function drawCrate(c) {
   const g = GUNS[c.gun];
+  if (g.super) return drawSupplyCrate(c);
   const pop = Math.min(1, c.t / 0.25);
   const x = c.x, y = c.y + Math.sin(time * 3 + c.x) * 3;
   const pulse = 0.5 + 0.5 * Math.sin(time * 5);
@@ -861,6 +895,125 @@ function strokePath(pts, color, width) {
   ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
   ctx.stroke();
+}
+
+function drawSupplyCrate(c) {
+  const fall = Math.max(0, 1 - c.t), x = c.x, y = c.y - fall * fall * 520 + (fall ? 0 : Math.sin(time * 3) * 2);
+  if (fall > 0) { // parachute
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x - 14, y - 12); ctx.lineTo(x - 26, y - 50); ctx.moveTo(x + 14, y - 12); ctx.lineTo(x + 26, y - 50); ctx.stroke();
+    ctx.fillStyle = '#ff5a5a'; ctx.beginPath(); ctx.arc(x, y - 50, 28, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, y - 50, 28, Math.PI * 1.33, Math.PI * 1.66); ctx.lineTo(x, y - 50); ctx.fill();
+  } else { // beacon
+    ctx.globalAlpha = 0.25 + 0.15 * Math.sin(time * 6); ctx.fillStyle = '#ffe14d'; ctx.fillRect(x - 3, 0, 6, y - 14); ctx.globalAlpha = 1;
+  }
+  const pulse = 0.5 + 0.5 * Math.sin(time * 7);
+  ctx.save(); ctx.translate(x, y);
+  ctx.globalAlpha = 0.35 + 0.25 * pulse; ctx.fillStyle = '#ffe14d'; ctx.beginPath(); ctx.arc(0, 0, 28 + pulse * 5, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.fillStyle = '#6a4a00'; ctx.fillRect(-16, -16, 32, 32);
+  ctx.fillStyle = '#ffcc1a'; ctx.fillRect(-14, -14, 28, 28);
+  ctx.fillStyle = '#fff2a0'; ctx.fillRect(-14, -14, 28, 4);
+  ctx.fillStyle = '#b8860b'; ctx.fillRect(-2, -14, 4, 28); ctx.fillRect(-14, -2, 28, 4);
+  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 14px "Courier New", monospace'; ctx.textAlign = 'center'; ctx.fillText('⚡', 0, 5);
+  ctx.restore();
+}
+
+// ---- mode objects: hill, flags ----
+function drawHill(h) {
+  const mine = h.owner === myPid, contested = h.owner === -1, held = h.owner > 0;
+  const col = contested ? (Math.floor(time * 6) % 2 ? '#ff9a3d' : '#ffd84a') : mine ? '#3dff7a' : held ? '#ff4d4d' : '#ffffff';
+  ctx.save();
+  ctx.globalAlpha = 0.13 + 0.05 * Math.sin(time * 4); ctx.fillStyle = col; ctx.fillRect(h.x, h.y, h.w, h.h);
+  ctx.globalAlpha = 0.9; ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash([8, 6]); ctx.lineDashOffset = -time * 20;
+  ctx.strokeRect(h.x + 1, h.y + 1, h.w - 2, h.h - 2); ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+  for (let i = 0; i < 4; i++) { // rising sparkles
+    const k = (time * 0.6 + i / 4) % 1;
+    ctx.globalAlpha = 1 - k; ctx.fillStyle = col; ctx.fillRect(h.x + ((i * 47 + 13) % h.w), h.y + h.h - k * h.h, 3, 3);
+  }
+  ctx.globalAlpha = 1;
+  const label = contested ? 'TRANH CHẤP!' : held ? (mine ? 'ĐỒI CỦA BẠN' : infoFor(h.owner).name) : 'ĐỒI';
+  txt(label, h.x + h.w / 2, h.y - 8, 13, col);
+  if (h.t < 6) txt(`đổi chỗ sau ${Math.ceil(h.t)}s`, h.x + h.w / 2, h.y + 14, 10, '#ffffff');
+  ctx.restore();
+}
+function drawFlag(x, y, team, scale = 1) {
+  const c = TEAMS[team].color;
+  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+  ctx.fillStyle = '#d8dce6'; ctx.fillRect(-1, -40, 3, 40);
+  ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(2, -40);
+  for (let i = 0; i <= 6; i++) ctx.lineTo(2 + i * 4, -40 + Math.sin(time * 8 + i * 0.9) * 2 + i * 0.4);
+  for (let i = 6; i >= 0; i--) ctx.lineTo(2 + i * 4, -26 + Math.sin(time * 8 + i * 0.9) * 2 + i * 0.4);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(8, -36, 6, 6);
+  ctx.restore();
+}
+function drawFlags(flags, players) {
+  for (const f of flags) { // home bases
+    const c = TEAMS[f.team].color;
+    ctx.fillStyle = hexA(c, 0.35); ctx.fillRect(f.home.x - 26, f.home.y + 1, 52, 5);
+    ctx.fillStyle = c; ctx.fillRect(f.home.x - 26, f.home.y + 1, 52, 2);
+    const atHome = Math.abs(f.x - f.home.x) < 1 && Math.abs(f.y - f.home.y) < 1;
+    if (!atHome) { ctx.globalAlpha = 0.3; drawFlag(f.home.x, f.home.y, f.team); ctx.globalAlpha = 1; }
+  }
+  for (const f of flags) {
+    if (f.carrier != null) {
+      const c = players.find(p => p.id === f.carrier);
+      if (c && c.alive) { drawFlag(c.x + PW / 2 - c.facing * 10, c.y + 26, f.team, 0.8); continue; }
+    }
+    const atHome = Math.abs(f.x - f.home.x) < 1 && Math.abs(f.y - f.home.y) < 1;
+    if (!atHome) { ctx.globalAlpha = 0.25 + 0.2 * Math.sin(time * 6); ctx.fillStyle = TEAMS[f.team].color; ctx.beginPath(); ctx.arc(f.x, f.y - 16, 22, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+    drawFlag(f.x, f.y, f.team);
+  }
+}
+
+// ---- map events ----
+function meteorNow(w, m) { return m.t - Math.max(0, (performance.now() - w.meteorsAt) / 1000); }
+function drawMeteorWarnings(w) {
+  for (const m of w.meteors || []) {
+    const t = meteorNow(w, m);
+    if (t <= 0) continue;
+    const k = 1 - t / PBW.METEOR_WARN;
+    ctx.strokeStyle = `rgba(255,70,40,${0.4 + 0.5 * k})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(m.x, m.y - 2, 70 * (0.4 + 0.6 * k), 12 * (0.4 + 0.6 * k), 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = `rgba(255,70,40,${0.12 + 0.2 * k})`; ctx.fill();
+  }
+}
+function drawMeteors(w) {
+  for (const m of w.meteors || []) {
+    const t = meteorNow(w, m);
+    if (t <= 0) continue;
+    const f = t / PBW.METEOR_WARN, x = m.x + f * 260, y = m.y - 10 - f * 760;
+    if (Math.random() < 0.6) addP({ x, y, vx: rand(20, 60), vy: rand(-80, -20), life: rand(0.2, 0.4), size: rand(3, 6), color: Math.random() < 0.5 ? '#ffb347' : '#ff5a1a', shrink: true });
+    ctx.fillStyle = '#4a2a1a'; ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ff8a3d'; ctx.beginPath(); ctx.arc(x - 2, y + 2, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffe070'; ctx.fillRect(x - 4, y + 2, 4, 4);
+  }
+}
+function drawBlackout(w, snap) {
+  const e = snap.event, dur = EVENTS.blackout.dur, el = Math.max(0, (performance.now() - snap.at) / 1000), t = Math.max(0, e.t - el);
+  const a = Math.min(1, (dur - t) / 0.8, t / 0.8) * (0.93 + 0.04 * Math.sin(time * 13));
+  if (a <= 0) return;
+  const me = w.players.find(p => p.id === myPid);
+  const cx = me ? me.x + PW / 2 : W / 2, cy = me ? me.y + PH / 2 : H / 2, r = me ? 210 : 420;
+  const g = ctx.createRadialGradient(cx, cy, r * 0.35, cx, cy, r);
+  g.addColorStop(0, 'rgba(2,3,10,0)'); g.addColorStop(1, `rgba(2,3,10,${a})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // muzzle flashes and explosions still light things up for a moment
+  ctx.globalCompositeOperation = 'lighter';
+  for (const q of particles) if (q.type === 'flash') { const gg = ctx.createRadialGradient(q.x, q.y, 2, q.x, q.y, 90); gg.addColorStop(0, 'rgba(255,230,160,0.25)'); gg.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gg; ctx.fillRect(q.x - 90, q.y - 90, 180, 180); }
+  ctx.globalCompositeOperation = 'source-over';
+}
+let eventBanner = null;
+function drawEventBanner() {
+  if (!eventBanner) return;
+  const age = time - eventBanner.t;
+  if (age > 2.6) { eventBanner = null; return; }
+  const E = EVENTS[eventBanner.type], a = Math.min(1, age / 0.15, (2.6 - age) / 0.4), sc = 1 + Math.max(0, 0.3 - age) * 1.5;
+  ctx.save(); ctx.globalAlpha = a; ctx.translate(W / 2, H / 2 - 120); ctx.scale(sc, sc);
+  rr(-260, -34, 520, 56, 14); ctx.fillStyle = 'rgba(8,10,18,0.8)'; ctx.fill(); ctx.strokeStyle = E.color; ctx.lineWidth = 2; ctx.stroke();
+  txt(E.name, 0, 4, 30, E.color);
+  ctx.restore();
 }
 
 function drawBullets(bullets) {
@@ -1068,11 +1221,15 @@ function drawHudPanel(p, info, isMe, x, y, w) {
   ctx.font = 'bold 13px "Courier New", monospace';
   let nx = 52 + ctx.measureText(info.name).width + 6;
   if (isMe) nx += pillText(nx, 18, 'BẠN', '#ffffff', '#0a0b12', 10) + 4;
-  if (newest && newest.mode === 'dm') { nx += pillText(nx, 18, '☠ ' + (info.kills || 0), 'rgba(255,120,120,0.25)', '#ffb0b0', 10) + 4; }
+  if (p.zombie) nx += pillText(nx, 18, '🧟', 'rgba(125,255,90,0.25)', '#9dff6a', 10) + 4;
+  if (p.flag) nx += pillText(nx, 18, '⚑ CỜ', hexA(TEAMS[p.flag].color, 0.3), TEAMS[p.flag].color, 10) + 4;
+  if (newest && newest.mode === 'koth') { nx += pillText(nx, 18, '♛ ' + (newest.points.get(p.id) || 0) + 's', 'rgba(255,216,74,0.2)', '#ffd84a', 10) + 4; }
+  else if (newest && MODES[newest.mode].timed) { nx += pillText(nx, 18, '☠ ' + (info.kills || 0), 'rgba(255,120,120,0.25)', '#ffb0b0', 10) + 4; }
   else if (info.wins) { txt('★' + info.wins, nx, 19, 12, '#ffd84a', 'left'); ctx.font = 'bold 12px "Courier New", monospace'; nx += ctx.measureText('★' + info.wins).width + 6; }
   if (p.speedT > 0) nx += pillText(nx, 18, '⚡' + Math.ceil(p.speedT), 'rgba(255,224,77,0.25)', '#ffe04d', 10) + 4;
   if (p.slowT > 0) pillText(nx, 18, '❄', 'rgba(158,240,255,0.25)', '#9ef0ff', 10);
   if (info.off) txt('offline', w - 10, 19, 10, '#ff8a8a', 'right');
+  else if (p.zombie) txt('MÓNG VUỐT', w - 10, 19, 11, '#7dff5a', 'right');
   else txt(g.name.toUpperCase(), w - 10, 19, 11, g.color, 'right');
 
   const bw = w - 118;
@@ -1082,10 +1239,12 @@ function drawHudPanel(p, info, isMe, x, y, w) {
   if (p.armor > 0) { ctx.fillStyle = PICKUPS.armor.color; ctx.fillRect(52, 36, bw * p.armor / MAX_ARMOR, 2); }
   txt(!p.alive && p.respawnT > 0 ? `HỒI ${p.respawnT.toFixed(1)}s` : p.alive ? `${Math.ceil(p.hp)}${p.armor > 0 ? '+' + Math.ceil(p.armor) : ''} HP` : 'DEAD', w - 10, 35, 12, !p.alive ? '#ff6060' : p.hp < 30 ? '#ff7070' : '#ffffff', 'right');
 
-  drawAmmoIcon(g.ammo, 52, 39);
-  txt(`${p.mag}/∞`, 68, 53, 12, p.reload > 0 || p.mag === 0 ? '#ff7070' : '#ffffff', 'left');
+  if (p.zombie) txt('CẮN ĐỂ LÂY NHIỄM', 52, 53, 10, '#7dff5a', 'left');
+  else drawAmmoIcon(g.ammo, 52, 39);
+  if (!p.zombie) txt(`${p.mag}/∞`, 68, 53, 12, p.reload > 0 || p.mag === 0 ? '#ff7070' : '#ffffff', 'left');
   const ux = w - 104, sx = 114, sw = ux - 10 - sx;
-  if (p.reload > 0) { txt('RELOAD', sx, 50, 9, '#ffffff', 'left'); bar(sx, 53, sw, 4, 1 - p.reload / g.reload, '#dddddd'); }
+  if (p.zombie) { /* no gun */ }
+  else if (p.reload > 0) { txt('RELOAD', sx, 50, 9, '#ffffff', 'left'); bar(sx, 53, sw, 4, 1 - p.reload / g.reload, '#dddddd'); }
   else if (g.windup && p.spin > 0) { txt(g.charge ? 'CHARGE' : 'SPIN UP', sx, 50, 9, g.color, 'left'); bar(sx, 53, sw, 4, p.spin / g.windup, g.color); }
   else if (p.mag <= g.mag * LOW_AMMO && p.alive && Math.floor(time * 3) % 2 === 0) txt('LOW AMMO', sx, 53, 10, '#ff7070', 'left');
 
@@ -1108,7 +1267,7 @@ function drawHUD(players, snap) {
   const fade = ctx.createLinearGradient(0, H - 40, 0, H);
   fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, 'rgba(0,0,0,0.55)');
   ctx.fillStyle = fade; ctx.fillRect(0, H - 40, W, 40);
-  txt(`${snap.mode === 'dm' ? 'DEATHMATCH' : 'ROUND ' + snap.roundNum}  ·  ${MAPS[snap.mapIdx].name.toUpperCase()}`, 20, H - 12, 13, '#cfd6e6', 'left');
+  txt(`${MODES[snap.mode].timed ? MODES[snap.mode].name : 'ROUND ' + snap.roundNum}  ·  ${MAPS[snap.mapIdx].name.toUpperCase()}`, 20, H - 12, 13, '#cfd6e6', 'left');
   txt(`PHÒNG ${myRoomCode || ''}  ·  ${ping}ms`, W / 2 + 40, H - 12, 12, ping > 150 ? '#ff9a6a' : '#8890a4', 'right');
   uiButton(W / 2 + 56, H - 31, 104, 24, 'RỜI PHÒNG',
     { size: 11, fill: 'rgba(0,0,0,0.5)', stroke: 'rgba(255,120,120,0.45)', text: '#ff9a9a', hover: '#ff5a5a', hoverText: '#ffffff' },
@@ -1124,6 +1283,14 @@ function drawHUD(players, snap) {
   }
 }
 
+const MODE_DESC = {
+  ffa: 'Mỗi vòng người sống sót cuối cùng thắng',
+  team: 'Đỏ vs Xanh · không bắn trúng đồng đội',
+  dm: 'Hồi sinh sau 2s · nhiều K.O. nhất thắng',
+  koth: 'Đứng một mình trong ĐỒI để ghi điểm',
+  ctf: 'Cướp cờ địch mang về căn cứ mình',
+  zombie: '1 zombie, cắn ai người đó thành zombie',
+};
 // Mode status under the HUD: team score, first-to-N, deathmatch clock.
 const fmtTime = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function drawModeBar(snap) {
@@ -1137,12 +1304,30 @@ function drawModeBar(snap) {
     txt(`${TEAMS[1].name} ${r}`, W / 2 - 95, y + 19, 14, TEAMS[1].color);
     txt(`${b} ${TEAMS[2].name}`, W / 2 + 95, y + 19, 14, TEAMS[2].color);
     txt(`CHẠM ${snap.target}`, W / 2, y + 19, 11, '#cfd6e6');
+  } else if (snap.mode === 'ctf') {
+    const [r, b] = [snap.teamWins[0] || 0, snap.teamWins[1] || 0];
+    rr(W / 2 - 190, y, 380, 30, 15); ctx.fillStyle = 'rgba(8,10,18,0.82)'; ctx.fill();
+    rr(W / 2 - 190, y, 120, 30, 15); ctx.fillStyle = hexA(TEAMS[1].color, 0.3); ctx.fill();
+    rr(W / 2 + 70, y, 120, 30, 15); ctx.fillStyle = hexA(TEAMS[2].color, 0.3); ctx.fill();
+    txt(`⚑ ${TEAMS[1].name} ${r}`, W / 2 - 130, y + 21, 15, TEAMS[1].color);
+    txt(`${b} ${TEAMS[2].name} ⚑`, W / 2 + 130, y + 21, 15, TEAMS[2].color);
+    drawClock(snap, W / 2, y + 21, 16);
+    txt(`/${snap.target}`, W / 2, y + 42, 10, '#8890a4');
+  } else if (snap.mode === 'koth') {
+    const pts = [...snap.points.entries()].sort((a, b) => b[1] - a[1]), mine = snap.points.get(myPid) || 0, lead = pts[0];
+    rr(W / 2 - 200, y, 400, 30, 15); ctx.fillStyle = 'rgba(8,10,18,0.82)'; ctx.fill();
+    txt(`BẠN ♛${mine}s`, W / 2 - 190, y + 21, 13, '#3dff7a', 'left');
+    drawClock(snap, W / 2, y + 22, 18);
+    if (lead) txt(`${infoFor(lead[0]).name} ♛${lead[1]}s`, W / 2 + 190, y + 21, 13, '#ffd84a', 'right');
+  } else if (snap.mode === 'zombie') {
+    const alive = newest.players.filter(p => p.alive && !p.zombie).length, zs = newest.players.filter(p => p.zombie).length;
+    rr(W / 2 - 200, y, 400, 30, 15); ctx.fillStyle = 'rgba(8,10,18,0.82)'; ctx.fill();
+    txt(`NGƯỜI ${alive}`, W / 2 - 190, y + 21, 14, '#7fd8ff', 'left');
+    drawClock(snap, W / 2, y + 22, 18);
+    txt(`${zs} ZOMBIE 🧟`, W / 2 + 190, y + 21, 14, '#7dff5a', 'right');
   } else if (snap.mode === 'dm') {
-    const el = Math.max(0, (performance.now() - snap.at) / 1000);
-    const left = Math.max(0, snap.timeLeft - (snap.state === 'PLAYING' && snap.countdown <= 0 ? el : 0));
-    const hurry = left < 15 && snap.state === 'PLAYING';
-    rr(W / 2 - 90, y, 180, 30, 15); ctx.fillStyle = hurry ? 'rgba(80,10,14,0.88)' : 'rgba(8,10,18,0.82)'; ctx.fill();
-    txt(fmtTime(Math.ceil(left)), W / 2, y + 22, 20, hurry && Math.floor(time * 4) % 2 ? '#ff6a6a' : '#ffffff');
+    rr(W / 2 - 90, y, 180, 30, 15); ctx.fillStyle = 'rgba(8,10,18,0.82)'; ctx.fill();
+    drawClock(snap, W / 2, y + 22, 20);
   } else {
     rr(W / 2 - 80, y, 160, 24, 12); ctx.fillStyle = 'rgba(8,10,18,0.72)'; ctx.fill();
     txt(`CHẠM ${snap.target} ★`, W / 2, y + 17, 12, '#ffd84a');
@@ -1150,12 +1335,21 @@ function drawModeBar(snap) {
   hudBottom = y + 30;
 }
 
+function clockLeft(snap) {
+  const el = Math.max(0, (performance.now() - snap.at) / 1000);
+  return Math.max(0, snap.timeLeft - (snap.state === 'PLAYING' && snap.countdown <= 0 ? el : 0));
+}
+function drawClock(snap, x, y, size) {
+  const left = clockLeft(snap), hurry = left < 15 && snap.state === 'PLAYING';
+  txt(fmtTime(Math.ceil(left)), x, y, size, hurry && Math.floor(time * 4) % 2 ? '#ff6a6a' : '#ffffff');
+}
+
 // Big centred respawn countdown for your own character in deathmatch.
 function drawRespawn(players) {
   const me = players.find(p => p.id === myPid);
   if (!me || me.alive || !(me.respawnT > 0)) return;
   rr(W / 2 - 150, H / 2 - 40, 300, 70, 14); ctx.fillStyle = 'rgba(8,10,18,0.75)'; ctx.fill();
-  txt('BẠN ĐÃ BỊ HẠ', W / 2, H / 2 - 12, 16, '#ff8a8a');
+  txt(me.zombie && newest.mode === 'zombie' ? 'BẠN ĐÃ THÀNH ZOMBIE 🧟' : 'BẠN ĐÃ BỊ HẠ', W / 2, H / 2 - 12, 16, me.zombie ? '#7dff5a' : '#ff8a8a');
   txt(`HỒI SINH SAU ${me.respawnT.toFixed(1)}s`, W / 2, H / 2 + 16, 18, '#ffffff');
 }
 
@@ -1170,8 +1364,9 @@ function drawKillFeed() {
     const vi = infoFor(k.v), parts = [];
     if (k.by != null) {
       const ki = infoFor(k.by);
-      parts.push([ki.name, ki.color, 13], [' ' + (k.g ? GUNS[k.g].name : '►') + ' ', k.g ? GUNS[k.g].color : '#cccccc', 10], [vi.name, vi.color, 13]);
-    } else parts.push([vi.name, vi.color, 13], [k.fell ? '  rơi xuống vực' : '  tự hạ gục', '#cfd6e6', 11]);
+      const gl = k.g === 'infect' ? ['  🧟 cắn  ', '#7dff5a'] : k.g && GUNS[k.g] ? [' ' + GUNS[k.g].name + ' ', GUNS[k.g].color] : [' ► ', '#cccccc'];
+      parts.push([ki.name, ki.color, 13], [gl[0], gl[1], 10], [vi.name, vi.color, 13]);
+    } else parts.push([vi.name, vi.color, 13], [k.g === 'meteor' ? '  ☄ trúng thiên thạch' : k.fell ? '  rơi xuống vực' : '  tự hạ gục', '#cfd6e6', 11]);
     let tw = 0;
     for (const [s, , sz] of parts) { ctx.font = `bold ${sz}px "Courier New", monospace`; tw += ctx.measureText(s).width; }
     const x0 = W - 16 - tw - 20;
@@ -1194,7 +1389,10 @@ function drawRoundOver(snap) {
   const pw = 580, ph = 206 + rows.length * 46, px = (W - pw) / 2, py = Math.max(16, (H - ph) / 2 - 10);
   panel(px, py, pw, ph);
   const wi = snap.winner != null ? infoFor(snap.winner) : null;
-  if (snap.mode === 'team' && snap.winnerTeam) {
+  if (snap.mode === 'zombie') {
+    const hw = snap.winnerTeam === 1;
+    txt(hw ? 'CON NGƯỜI SỐNG SÓT!' : 'ZOMBIE THẮNG! 🧟', W / 2, py + 76, 32, hw ? '#7fd8ff' : '#7dff5a');
+  } else if (snap.mode === 'team' && snap.winnerTeam) {
     const T = TEAMS[snap.winnerTeam]; drawCrown(W / 2 - 21, py + 18, 6); txt(`ĐỘI ${T.name} THẮNG!`, W / 2, py + 84, 34, T.color);
   } else if (wi && snap.mode !== 'team') { drawCrown(W / 2 - 21, py + 18, 6); txt(`${wi.name} THẮNG!`, W / 2, py + 84, 34, wi.color); }
   else txt('HOÀ!', W / 2, py + 76, 34, '#ffffff');
@@ -1221,6 +1419,10 @@ function drawRoundOver(snap) {
   txt(`VÒNG TIẾP THEO SAU ${Math.ceil(left)}s`, W / 2, by, 14, '#ffffff');
   bar(px + 140, by + 8, pw - 280, 5, 1 - left / 6, '#4dff88');
   const skip = snap.canSkip || left <= 3;
+  if (isHost() && isTouch) {
+    uiButton(px + 24, py + ph - 52, 150, 30, 'VỀ PHÒNG CHỜ', { size: 11, fill: 'rgba(255,255,255,0.1)' }, () => socket.emit('toMenu'));
+    if (skip) uiButton(px + pw - 174, py + ph - 52, 150, 30, 'VÀO LUÔN ▶', { size: 12, fill: '#4dff88', text: '#06210f' }, () => socket.emit('nextRound'));
+  }
   txt(isHost() ? (skip ? 'ENTER: vào luôn     ESC: về phòng chờ' : 'ESC: về phòng chờ') : `chủ phòng: ${infoFor(lobby.host).name}`,
     W / 2, py + ph - 12, 11, '#8890a4');
 }
@@ -1229,15 +1431,17 @@ function drawRoundOver(snap) {
 let confetti = [];
 function drawMatchOver(snap) {
   ctx.fillStyle = 'rgba(3,4,10,0.72)'; ctx.fillRect(0, 0, W, H);
-  const team = snap.mode === 'team', wt = lobby.matchWinnerTeam, wp = lobby.matchWinner;
-  const champColor = team && wt ? TEAMS[wt].color : wp != null ? infoFor(wp).color : '#ffd84a';
+  const wt = lobby.matchWinnerTeam, wp = lobby.matchWinner;
+  const champColor = wt ? TEAMS[wt].color : wp != null ? infoFor(wp).color : '#ffd84a';
   if (confetti.length < 120 && Math.random() < 0.8)
     confetti.push({ x: rand(0, W), y: -10, vx: rand(-30, 30), vy: rand(60, 140), r: rand(0, 6), c: [champColor, '#ffd84a', '#ffffff', '#ff6ac8'][confetti.length % 4] });
   for (const c of confetti) { c.x += c.vx / 60; c.y += c.vy / 60; c.r += 0.08; ctx.fillStyle = c.c; ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.r); ctx.fillRect(-4, -2, 8, 4); ctx.restore(); }
   confetti = confetti.filter(c => c.y < H + 10);
 
-  const rows = lobby.slots.slice().sort((a, b) => team ? ((b.team === wt) - (a.team === wt)) || ((b.st ? b.st.kills : 0) - (a.st ? a.st.kills : 0))
-    : (b.pid === wp) - (a.pid === wp) || (snap.mode === 'dm' ? 0 : (b.wins - a.wins)) || ((b.st ? b.st.kills : 0) - (a.st ? a.st.kills : 0)));
+  const team = MODES[snap.mode].teams;
+  const SC = { koth: ['ĐIỂM', s => (s.st ? s.st.pts : 0)], ctf: ['CỜ', s => (s.st ? s.st.caps : 0)], zombie: ['★', s => s.wins || 0], ffa: ['★', s => s.wins || 0], team: ['★', s => s.wins || 0] }[snap.mode];
+  const rows = lobby.slots.slice().sort((a, b) => team ? ((b.team === wt) - (a.team === wt)) || (SC ? SC[1](b) - SC[1](a) : 0) || ((b.st ? b.st.kills : 0) - (a.st ? a.st.kills : 0))
+    : (b.pid === wp) - (a.pid === wp) || (SC ? SC[1](b) - SC[1](a) : 0) || ((b.st ? b.st.kills : 0) - (a.st ? a.st.kills : 0)));
   const rowH = rows.length > 6 ? 34 : 38, pw = 900, ph = 326 + rows.length * rowH, px = (W - pw) / 2, py = Math.max(4, (H - ph) / 2);
   panel(px, py, pw, ph);
   txt('VÔ ĐỊCH', W / 2, py + 32, 16, '#ffd84a');
@@ -1253,12 +1457,13 @@ function drawMatchOver(snap) {
     drawSprite(info, W / 2, py + 186, 2.1, wp, true);
     txt(info.name + (wp === myPid ? ' (BẠN)' : ''), W / 2, py + 220, 30, info.color);
   } else txt('HOÀ!', W / 2, py + 150, 40, '#ffffff');
-  const sub = snap.mode === 'dm' ? 'NHIỀU K.O. NHẤT KHI HẾT GIỜ' : team ? `ĐỎ ${snap.teamWins[0]} - ${snap.teamWins[1]} XANH` : `ĐẠT ${snap.target} ★ TRƯỚC`;
+  const sub = { dm: 'NHIỀU K.O. NHẤT KHI HẾT GIỜ', koth: 'GIỮ ĐỒI LÂU NHẤT', zombie: `ĐẠT ${snap.target} ★ TRƯỚC`, ffa: `ĐẠT ${snap.target} ★ TRƯỚC`,
+    team: `ĐỎ ${snap.teamWins[0]} - ${snap.teamWins[1]} XANH`, ctf: `CƯỚP CỜ  ĐỎ ${snap.teamWins[0]} - ${snap.teamWins[1]} XANH` }[snap.mode];
   txt(sub + '  ·  ' + MAPS[snap.mapIdx].name.toUpperCase(), W / 2, py + 242, 12, '#8890a4');
 
   const hy = py + 270, cols = [['K.O.', 470], ['CHẾT', 540], ['SÁT THƯƠNG', 630], ['CHÍNH XÁC', 730], ['SÚNG HAY DÙNG', 830]];
   txt('NGƯỜI CHƠI', px + 80, hy, 10, '#6a7186', 'left');
-  if (snap.mode !== 'dm') txt('★', px + 400, hy, 10, '#6a7186');
+  if (SC) txt(SC[0], px + 400, hy, 10, '#6a7186');
   for (const [l, x] of cols) txt(l, px + x, hy, 10, '#6a7186');
   // best value per column gets highlighted
   const best = f => Math.max(...rows.map(r => (r.st ? f(r.st) : 0)));
@@ -1273,7 +1478,8 @@ function drawMatchOver(snap) {
     txt(String(i + 1), px + 38, y + 23, 14, i === 0 ? '#ffd84a' : '#8890a4');
     drawSprite(info, px + 62, y + rowH - 6, 0.65, s.pid);
     txt(info.name + (isMe ? ' (BẠN)' : ''), px + 80, y + 23, 14, info.color, 'left');
-    if (snap.mode !== 'dm') txt(String(s.wins || 0), px + 400, y + 23, 14, '#ffd84a');
+    ctx.font = 'bold 14px "Courier New", monospace'; txt('Lv' + (info.lvl || 1), px + 86 + ctx.measureText(info.name + (isMe ? ' (BẠN)' : '')).width, y + 22, 9, '#ffd84a', 'left');
+    if (SC) txt(String(SC[1](s)), px + 400, y + 23, 14, '#ffd84a');
     const hi = (v, b) => (v > 0 && v === b ? '#ffd84a' : '#ffffff');
     txt(String(st.kills), px + 470, y + 23, 14, hi(st.kills, bk));
     txt(String(st.deaths), px + 540, y + 23, 14, '#ff9a9a');
@@ -1283,7 +1489,19 @@ function drawMatchOver(snap) {
   });
   const left = Math.max(0, snap.nextIn - (performance.now() - snap.at) / 1000);
   txt(`VỀ PHÒNG CHỜ SAU ${Math.ceil(left)}s`, W / 2, py + ph - 30, 13, '#ffffff');
+  if (lastAward && time - lastAward.t < 30) drawXpGain(px + 20, py + 20);
   txt(isHost() ? (snap.canSkip ? 'ENTER: về phòng chờ ngay' : '') : `chủ phòng: ${infoFor(lobby.host).name}`, W / 2, py + ph - 14, 11, '#8890a4');
+  if (isHost() && snap.canSkip && isTouch) uiButton(px + pw - 190, py + ph - 48, 170, 32, 'VỀ PHÒNG CHỜ ▶', { size: 12, fill: '#4dff88', text: '#06210f' }, () => socket.emit('nextRound'));
+}
+
+function drawXpGain(x, y) {
+  const A = lastAward, k = Math.min(1, (time - A.t) / 1.2);
+  rr(x, y, 230, 64 + A.items.length * 15, 10); ctx.fillStyle = 'rgba(255,216,74,0.08)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,216,74,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+  txt(`+${Math.round(A.total * k)} XP`, x + 12, y + 24, 18, '#ffd84a', 'left');
+  const up = A.after.lvl > A.before.lvl;
+  txt(up ? `LV ${A.before.lvl} → ${A.after.lvl}!` : `LV ${A.after.lvl}`, x + 218, y + 22, 12, up && Math.floor(time * 4) % 2 ? '#ffffff' : '#ffd84a', 'right');
+  bar(x + 12, y + 32, 206, 6, A.after.max ? 1 : A.after.into / A.after.need * k, '#ffd84a');
+  A.items.forEach(([l, v], i) => { txt(l, x + 12, y + 56 + i * 15, 10, '#cfd6e6', 'left'); txt('+' + v, x + 218, y + 56 + i * 15, 10, '#ffd84a', 'right'); });
 }
 
 function drawReconnectBanner() {
@@ -1437,6 +1655,7 @@ function renderLobby() {
   ctx.fillStyle = '#ff4d5e'; ctx.fillText('PIXEL BRAWL', 42, 60);
   ctx.fillStyle = '#4d9bff'; ctx.fillText('PIXEL BRAWL', 46, 60);
   ctx.fillStyle = '#ffffff'; ctx.fillText('PIXEL BRAWL', 44, 57);
+  drawLevelBadge(256, 26);
   txt('MÃ PHÒNG', W / 2 - 84, 52, 12, '#8890a4', 'right');
   txt(myRoomCode || '----', W / 2 - 72, 59, 30, '#ffd84a', 'left');
   uiButton(W / 2 + 40, 30, 140, 32, 'COPY LINK MỜI',
@@ -1465,7 +1684,7 @@ function renderLobby() {
     txt('MÀU', cx + 222, cy + 70, 12, '#8890a4', 'left');
     const taken = new Set(lobby.slots.filter(s => s.pid !== myPid).map(s => s.colorIdx));
     COLORS.forEach((c, i) => {
-      const sx = cx + 222 + (i % 4) * 42, sy = cy + 80 + Math.floor(i / 4) * 42, sel = i === me.colorIdx, tk = taken.has(i);
+      const sx = cx + 222 + (i % 4) * 42, sy = cy + 80 + Math.floor(i / 4) * 42, sel = i === me.colorIdx, tk = taken.has(i), lk = !sel && Progress.colorLocked(i);
       const hov = !sel && !tk && inRect({ x: sx, y: sy, w: 34, h: 34 }, mouse.x, mouse.y);
       rr(sx, sy, 34, 34, 7); ctx.globalAlpha = tk ? 0.22 : 1; ctx.fillStyle = c.color; ctx.fill(); ctx.globalAlpha = 1;
       if (sel || hov) { rr(sx - 3, sy - 3, 40, 40, 9); ctx.strokeStyle = sel ? '#ffffff' : 'rgba(255,255,255,0.55)'; ctx.lineWidth = sel ? 3 : 2; ctx.stroke(); }
@@ -1473,14 +1692,17 @@ function renderLobby() {
         ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 3; ctx.beginPath();
         ctx.moveTo(sx + 10, sy + 10); ctx.lineTo(sx + 24, sy + 24); ctx.moveTo(sx + 24, sy + 10); ctx.lineTo(sx + 10, sy + 24); ctx.stroke();
       }
-      if (!sel && !tk) addBtn(sx, sy, 34, 34, () => socket.emit('pickColor', i));
+      if (lk) { ctx.fillStyle = 'rgba(0,0,0,0.6)'; rr(sx, sy, 34, 34, 7); ctx.fill(); txt('🔒', sx + 17, sy + 17, 12, '#ffffff'); txt('Lv' + Progress.COLOR_LVL[i], sx + 17, sy + 31, 9, '#ffd84a'); }
+      else if (!sel && !tk) addBtn(sx, sy, 34, 34, () => socket.emit('pickColor', i));
     });
     txt(COLORS[me.colorIdx].name, cx + 222, cy + 222, 13, info.color, 'left');
 
     txt('PHỤ KIỆN', cx + 222, cy + 252, 12, '#8890a4', 'left');
-    arrowBtn(cx + 236, cy + 278, -1, () => socket.emit('setAcc', -1));
-    arrowBtn(cx + 368, cy + 278, 1, () => socket.emit('setAcc', 1));
+    arrowBtn(cx + 236, cy + 278, -1, () => cycleAcc(-1));
+    arrowBtn(cx + 368, cy + 278, 1, () => cycleAcc(1));
     txt(ACC_NAMES[me.acc], cx + 302, cy + 283, 13, '#ffffff');
+    const nextLock = Object.entries(Progress.ACC_LVL).filter(([, l]) => l > Progress.level()).sort((a, b) => a[1] - b[1])[0];
+    if (nextLock) txt(`🔒 ${ACC_NAMES[nextLock[0]]}: Lv${nextLock[1]}`, cx + 302, cy + 304, 10, '#6a7186');
 
     txt('KỸ NĂNG', cx + 20, cy + 326, 12, '#8890a4', 'left');
     let hoverDesc = '';
@@ -1535,7 +1757,7 @@ function renderLobby() {
   // ---- players ----
   const qx = 856, qy = 92, qw = 400, qh = 500;
   panel(qx, qy, qw, qh, `NGƯỜI CHƠI  ${lobby.slots.length}/${MAX_ROOM_PLAYERS}`, '#ff6ac8');
-  if (lobby.mode === 'team') {
+  if (MODES[lobby.mode] && MODES[lobby.mode].teams) {
     const n1 = lobby.slots.filter(s => s.team === 1).length, n2 = lobby.slots.length - n1;
     txt(`ĐỎ ${n1}`, qx + 210, qy + 30, 11, TEAMS[1].color, 'left'); txt(`${n2} XANH`, qx + 290, qy + 30, 11, TEAMS[2].color, 'right');
   }
@@ -1556,9 +1778,10 @@ function renderLobby() {
     rr(x, y, w, 48, 8); ctx.fillStyle = isMe ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.04)'; ctx.fill();
     if (isMe) { ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1; ctx.stroke(); }
     ctx.globalAlpha = s.off ? 0.4 : 1;
-    ctx.fillStyle = lobby.mode === 'team' && s.team ? TEAMS[s.team].color : info.color; ctx.fillRect(x, y + 8, lobby.mode === 'team' ? 5 : 3, 32);
+    const teamMode = MODES[lobby.mode] && MODES[lobby.mode].teams;
+    ctx.fillStyle = teamMode && s.team ? TEAMS[s.team].color : info.color; ctx.fillRect(x, y + 8, teamMode ? 5 : 3, 32);
     drawSprite(info, x + 26, y + 45, 1, i + 1);
-    if (lobby.mode === 'team') {
+    if (teamMode) {
       const T = TEAMS[s.team] || TEAMS[1], can = isMe || host;
       const sw2 = () => socket.emit('setTeam', { pid: s.pid, team: s.team === 1 ? 2 : 1 });
       uiButton(x + w - 160, y + 26, 58, 18, T.name + (can ? ' ⇄' : ''), { size: 10, fill: hexA(T.color, 0.22), stroke: hexA(T.color, 0.7), text: T.color, hover: T.color, hoverText: '#0a0b12' }, can ? sw2 : null);
@@ -1566,6 +1789,7 @@ function renderLobby() {
     txt(info.name, x + 50, y + 21, 15, info.color, 'left');
     ctx.font = 'bold 15px "Courier New", monospace';
     let tx = x + 50 + ctx.measureText(info.name).width + 8;
+    tx += pillText(tx, y + 20, 'Lv' + (s.lvl || 1), 'rgba(255,216,74,0.18)', '#ffd84a', 9) + 4;
     if (s.pid === lobby.host) { drawCrown(tx, y + 9, 2); tx += 18; }
     if (isMe) tx += pillText(tx, y + 20, 'BẠN', '#ffffff', '#0a0b12', 10) + 4;
     if (s.off) pillText(tx, y + 20, 'mất kết nối', 'rgba(255,90,90,0.3)', '#ffb0b0', 10);
@@ -1584,28 +1808,34 @@ function renderLobby() {
 
   // ---- bottom bar: controls + start ----
   panel(24, 606, W - 48, 82);
-  txt('CHẾ ĐỘ', 44, 628, 10, '#6a7186', 'left');
+  let modeHover = '';
   MODE_KEYS.forEach((k, i) => {
-    const sel = lobby.mode === k, bx2 = 44 + i * 124;
-    if (sel) { rr(bx2, 636, 118, 32, 8); ctx.fillStyle = '#ffd84a'; ctx.fill();
-      ctx.font = 'bold 12px "Courier New", monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#1a1400'; ctx.fillText(MODES[k].name, bx2 + 59, 656); }
-    else uiButton(bx2, 636, 118, 32, MODES[k].name, { size: 12, fill: 'rgba(255,255,255,0.08)', stroke: 'rgba(255,255,255,0.15)', text: '#cfd6e6' },
+    const sel = lobby.mode === k, bx2 = 40 + (i % 3) * 110, by2 = 616 + Math.floor(i / 3) * 31;
+    if (inRect({ x: bx2, y: by2, w: 104, h: 27 }, mouse.x, mouse.y)) modeHover = MODE_DESC[k];
+    if (sel) { rr(bx2, by2, 104, 27, 7); ctx.fillStyle = '#ffd84a'; ctx.fill();
+      ctx.font = 'bold 11px "Courier New", monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#1a1400'; ctx.fillText(MODES[k].name, bx2 + 52, by2 + 18); }
+    else uiButton(bx2, by2, 104, 27, MODES[k].name, { size: 11, fill: 'rgba(255,255,255,0.08)', stroke: 'rgba(255,255,255,0.15)', text: '#cfd6e6' },
       host ? () => socket.emit('setMode', k) : null);
   });
-  const dm = lobby.mode === 'dm', tgx = 430;
-  txt(dm ? 'THỜI GIAN' : 'THẮNG TRƯỚC', tgx, 628, 10, '#6a7186', 'left');
-  rr(tgx, 636, 150, 32, 8); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fill();
-  txt(dm ? fmtTime(lobby.timeLimit || 180) : `${lobby.target || 5} VÒNG`, tgx + 75, 657, 14, '#ffffff');
-  if (host) { arrowBtn(tgx + 16, 652, -1, () => socket.emit('setTarget', -1)); arrowBtn(tgx + 134, 652, 1, () => socket.emit('setTarget', 1)); }
-  txt(dm ? 'hồi sinh sau 2s · nhiều K.O. nhất thắng' : lobby.mode === 'team' ? 'không bắn trúng đồng đội' : 'người cuối cùng sống sót thắng vòng', 44, 682, 10, '#5a6176', 'left');
-  const pubx = 600;
-  txt('PHÒNG', pubx, 628, 10, '#6a7186', 'left');
-  uiButton(pubx, 636, 128, 32, lobby.public ? '● CÔNG KHAI' : '○ RIÊNG TƯ',
+  const byTime = lobby.mode === 'dm' || lobby.mode === 'koth', tgx = 384;
+  txt(byTime ? 'THỜI GIAN' : lobby.mode === 'ctf' ? 'CƯỚP ĐỦ (5 PHÚT)' : 'THẮNG TRƯỚC', tgx, 626, 10, '#6a7186', 'left');
+  rr(tgx, 634, 140, 30, 8); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fill();
+  txt(byTime ? fmtTime(lobby.timeLimit || 180) : lobby.mode === 'ctf' ? `${lobby.target || 5} CỜ` : `${lobby.target || 5} VÒNG`, tgx + 70, 654, 14, '#ffffff');
+  if (host) { arrowBtn(tgx + 15, 649, -1, () => socket.emit('setTarget', -1)); arrowBtn(tgx + 125, 649, 1, () => socket.emit('setTarget', 1)); }
+  txt(modeHover || MODE_DESC[lobby.mode] || '', tgx, 682, 10, modeHover ? '#ffffff' : '#6a7186', 'left');
+  const evx = 538;
+  txt('SỰ KIỆN MAP', evx, 626, 10, '#6a7186', 'left');
+  uiButton(evx, 634, 118, 30, lobby.mapEvents !== false ? '● BẬT' : '○ TẮT',
+    lobby.mapEvents !== false ? { size: 11, fill: 'rgba(255,138,61,0.18)', stroke: 'rgba(255,138,61,0.6)', text: '#ffb27a', hover: '#ff8a3d', hoverText: '#1a0a00' }
+      : { size: 11, fill: 'rgba(255,255,255,0.08)', stroke: 'rgba(255,255,255,0.2)', text: '#cfd6e6' },
+    host ? () => socket.emit('setEvents', lobby.mapEvents === false) : null);
+  const pubx = 668;
+  txt('PHÒNG', pubx, 626, 10, '#6a7186', 'left');
+  uiButton(pubx, 634, 124, 30, lobby.public ? '● CÔNG KHAI' : '○ RIÊNG TƯ',
     lobby.public ? { size: 11, fill: 'rgba(77,255,136,0.18)', stroke: 'rgba(77,255,136,0.6)', text: '#8dffb0', hover: '#4dff88', hoverText: '#06210f' }
       : { size: 11, fill: 'rgba(255,255,255,0.08)', stroke: 'rgba(255,255,255,0.2)', text: '#cfd6e6' },
     host ? () => socket.emit('setPublic', !lobby.public) : null);
-  uiButton(pubx + 140, 636, 132, 32, '⚙ CÀI ĐẶT', { size: 12, fill: 'rgba(255,255,255,0.1)', stroke: 'rgba(255,255,255,0.25)' }, openSettings);
-  txt('1-4 chat nhanh trong trận', pubx + 206, 682, 10, '#5a6176', 'center');
+  uiButton(pubx + 134, 634, 118, 30, '⚙ CÀI ĐẶT', { size: 11, fill: 'rgba(255,255,255,0.1)', stroke: 'rgba(255,255,255,0.25)' }, openSettings);
   const ready = onlineCount() >= 2, bx = W - 44 - 300;
   if (host && ready) uiButton(bx, 620, 300, 54, 'BẮT ĐẦU  ▶',
     { size: 20, fill: '#4dff88', text: '#06210f', hover: '#9affbe', hoverText: '#06210f' }, () => socket.emit('startMatch'));
@@ -1623,6 +1853,28 @@ function renderLobby() {
   canvas.style.cursor = uiButtons.some(b => inRect(b, mouse.x, mouse.y)) ? 'pointer' : 'default';
 }
 
+// next accessory you've unlocked
+function cycleAcc(dir) {
+  const me = lobby.slots.find(s => s.pid === myPid); if (!me) return;
+  const list = ACCESSORIES.filter(a => !Progress.accLocked(a)), i = list.indexOf(me.acc);
+  socket.emit('pickAcc', list[((i < 0 ? 0 : i) + dir + list.length) % list.length]);
+}
+// level badge + XP bar (lobby top bar)
+function drawLevelBadge(x, y) {
+  const L = Progress.levelInfo();
+  const hov = inRect({ x, y, w: 196, h: 40 }, mouse.x, mouse.y);
+  rr(x, y, 196, 40, 9); ctx.fillStyle = hov ? 'rgba(255,216,74,0.2)' : 'rgba(255,216,74,0.1)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,216,74,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+  rr(x + 6, y + 6, 40, 28, 6); ctx.fillStyle = '#ffd84a'; ctx.fill();
+  ctx.font = 'bold 9px "Courier New", monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#1a1400'; ctx.fillText('LV', x + 26, y + 16);
+  ctx.font = 'bold 14px "Courier New", monospace'; ctx.fillText(String(L.lvl), x + 26, y + 30);
+  txt('HỒ SƠ · NHIỆM VỤ', x + 54, y + 17, 10, '#ffd84a', 'left');
+  bar(x + 54, y + 24, 132, 6, L.max ? 1 : L.into / L.need, '#ffd84a');
+  const qd = Progress.quests.filter(q => q.done).length;
+  if (qd < 3) { ctx.fillStyle = '#ff5a5a'; ctx.beginPath(); ctx.arc(x + 190, y + 6, 6, 0, Math.PI * 2); ctx.fill(); txt(String(3 - qd), x + 190, y + 10, 9, '#ffffff'); }
+  addBtn(x, y, 196, 40, openProfile);
+}
+
 function copyInvite() {
   if (!myRoomCode) return;
   const url = location.origin + '/?room=' + myRoomCode;
@@ -1637,9 +1889,10 @@ function canvasPos(e) {
 }
 canvas.addEventListener('mousemove', e => { const p = canvasPos(e); mouse.x = p.x; mouse.y = p.y; });
 canvas.addEventListener('mouseleave', () => { mouse.x = mouse.y = -1; });
-canvas.addEventListener('mousedown', e => {
+canvas.addEventListener('pointerdown', e => {
   if (!joined) return;
   const p = canvasPos(e);
+  if (e.pointerType !== 'mouse') { mouse.x = p.x; mouse.y = p.y; }
   const b = uiButtons.find(btn => inRect(btn, p.x, p.y));
   if (b) { Audio8.unlock(); Audio8.play('click'); b.fn(); }
 });
@@ -1723,7 +1976,9 @@ if (!token) { token = Math.random().toString(36).slice(2) + Date.now().toString(
 function joinPayload(extra) {
   prefs.name = nameInput.value.trim() || prefs.name || '';
   savePrefs();
-  return Object.assign({ name: prefs.name, colorIdx: prefs.colorIdx, acc: prefs.acc, util: prefs.util, token }, extra);
+  const acc = prefs.acc && !Progress.accLocked(prefs.acc) ? prefs.acc : 'none';
+  const colorIdx = prefs.colorIdx != null && !Progress.colorLocked(prefs.colorIdx) ? prefs.colorIdx : undefined;
+  return Object.assign({ name: prefs.name, colorIdx, acc, util: prefs.util, token, lvl: Progress.level(), kfx: Progress.state.kfx }, extra);
 }
 function doCreate() { joinErr.textContent = ''; socket.emit('createRoom', joinPayload({ public: document.getElementById('publicCheck').checked })); }
 function doJoin() {
@@ -1763,8 +2018,10 @@ socket.on('emote', d => {
 socket.on('connect_error', () => status('Không kết nối được server - đang thử lại...'));
 socket.on('notice', msg => { toast = msg; toastT = 2.5; });
 socket.on('joinError', msg => backToJoinScreen(msg));
+const syncProfile = () => { if (joined) socket.emit('setProfile', { lvl: Progress.level(), kfx: Progress.state.kfx }); };
 socket.on('joined', d => {
   myPid = d.pid; myRoomCode = d.code; joined = true; reconnecting = false; status('');
+  syncProfile();
   joinOverlay.style.display = 'none';
   history.replaceState(null, '', '?room=' + d.code);
   nameInput.blur(); codeInput.blur();
@@ -1775,10 +2032,12 @@ socket.on('lobby', d => {
   infoCache.clear();
   for (const s of d.slots) {
     const c = COLORS[s.colorIdx] || COLORS[0];
-    infoCache.set(s.pid, { name: s.name, color: c.color, dark: c.dark, acc: s.acc, wins: s.wins, off: s.off, kills: s.kills, team: s.team });
+    infoCache.set(s.pid, { name: s.name, color: c.color, dark: c.dark, acc: s.acc, wins: s.wins, off: s.off, kills: s.kills, team: s.team, lvl: s.lvl || 1, kfx: s.kfx || 'none' });
     if (s.pid === myPid) { prefs.colorIdx = s.colorIdx; prefs.acc = s.acc; prefs.util = s.util; savePrefs(); }
   }
   if (d.state === 'MENU' && curState !== 'MENU') resetWorld();
+  if (d.state === 'MATCH_OVER' && !matchAwarded) awardMatch(d);
+  if (d.state !== 'MATCH_OVER') matchAwarded = false;
   curState = d.state;
 });
 
@@ -1791,6 +2050,8 @@ socket.on('s', d => {
     k: d.k, state: d.s, mapIdx: d.m, roundNum: d.rn, winner: d.w, countdown: d.cd, bannerT: d.bn, shake: d.sh, nextIn: d.nx || 0, canSkip: !!d.sk,
     players: d.p.map(PBW.decPlayer), bullets: d.b.map(PBW.decBullet), crates: d.c.map(PBW.decCrate), shields: d.h.map(PBW.decShield), at: now,
     pickups: (d.pk || []).map(PBW.decPickup), mode: d.mo || 'ffa', target: d.tg || 5, timeLeft: d.tl || 0, teamWins: d.tw || [0, 0], winnerTeam: d.wt || 0,
+    hill: PBW.decHill(d.hl), flags: PBW.decFlags(d.fl), event: d.ev ? { type: d.ev[0], t: d.ev[1] } : null,
+    meteors: (d.mt || []).map(m => ({ x: m[0], y: m[1], t: m[2] })), points: new Map(d.pt || []), zero: d.zz,
   };
   if (lastSnapAt) {
     const dev = Math.abs(now - lastSnapAt - 1000 / 30);
@@ -1808,11 +2069,17 @@ socket.on('s', d => {
   if (snaps.length > 60) snaps.shift();
   newest = s;
   const mine = s.players.find(p => p.id === myPid);
-  if (s.state === 'ROUND_OVER' && lastSnapState !== 'ROUND_OVER' && mine) Audio8.play((s.mode === 'team' ? mine.team === s.winnerTeam : s.winner === myPid) ? 'win' : 'lose');
+  if (s.state === 'ROUND_OVER' && lastSnapState !== 'ROUND_OVER' && mine && (s.mode === 'team' || s.mode === 'zombie' ? mine.team === s.winnerTeam : s.winner === myPid)) Progress.track('rounds');
+  if (s.state === 'ROUND_OVER' && lastSnapState !== 'ROUND_OVER' && mine) Audio8.play((s.mode === 'team' || s.mode === 'zombie' ? mine.team === s.winnerTeam : s.winner === myPid) ? 'win' : 'lose');
   if (s.state === 'MATCH_OVER' && lastSnapState !== 'MATCH_OVER') Audio8.play('champion');
   lastSnapState = s.state;
 
   const me = s.players.find(p => p.id === myPid);
+  if (me) for (const ev of d.e) { // daily quest progress
+    if (ev.t === 'kill' && ev.by === myPid && ev.v !== myPid) { if (ev.g === 'infect') Progress.track('infects'); else Progress.track('kill', 1, ev.g); }
+    else if (ev.t === 'pk' && ev.pid === myPid) Progress.track('pickups');
+    else if (ev.t === 'flag' && ev.f === 'cap' && ev.pid === myPid) Progress.track('caps');
+  }
   for (const ev of d.e) {
     if (me && ev.pr && ev.pid === myPid) continue; // dust / jumps / muzzle flash already shown by prediction
     evQueue.push(ev);
@@ -1931,7 +2198,8 @@ function sampleWorld(rt, now) {
   });
 
   if (ai > 3) snaps.splice(0, ai - 3);
-  return { players, bullets, shields, crates: a.crates, pickups: a.pickups, shake: a.shake + (b.shake - a.shake) * t };
+  return { players, bullets, shields, crates: a.crates, pickups: a.pickups, shake: a.shake + (b.shake - a.shake) * t,
+    hill: b.hill || a.hill, flags: b.flags || a.flags, meteors: b.meteors, meteorsAt: b.at };
 }
 
 function drawGameNotices(snap) {
@@ -1967,15 +2235,21 @@ function renderGame(now) {
   drawSkyFx(map);
   ctx.drawImage(map.layer, 0, 0);
   drawMechanics(map, rt);
+  if (w.hill) drawHill(w.hill);
   for (const c of w.crates) drawCrate(c);
   for (const k of w.pickups) drawPickup(k);
+  if (w.flags) drawFlags(w.flags, w.players);
+  drawMeteorWarnings(w);
   drawShields(w.shields);
   w.players.forEach((p, i) => { if (p.id !== myPid) drawPlayer(p, i, infoFor(p.id), false); });
   w.players.forEach((p, i) => { if (p.id === myPid) drawPlayer(p, i, infoFor(p.id), true); });
   drawBullets(w.bullets);
   drawParticles();
+  drawMeteors(w);
   ctx.restore();
+  if (snap.event && snap.event.type === 'blackout') drawBlackout(w, snap);
   drawHUD(w.players, snap);
+  drawEventBanner();
 
   // `now` is the frame's start time and a snapshot can land after it, so the elapsed time can
   // come out slightly negative; that used to flash the GET READY panel for one frame mid-match.
@@ -1983,7 +2257,7 @@ function renderGame(now) {
   const countdown = snap.countdown > 0 ? Math.max(0, snap.countdown - el) : 0;
   const bannerT = snap.countdown > 0 || snap.bannerT <= 0 ? 0 : Math.max(0, snap.bannerT - el);
   drawKillFeed();
-  if (snap.state === 'PLAYING' && snap.mode === 'dm') drawRespawn(w.players);
+  if (snap.state === 'PLAYING' && snap.mode !== 'ffa' && snap.mode !== 'team') drawRespawn(w.players);
   if (countdown > 0 && snap.state === 'PLAYING') {
     const n = Math.ceil(countdown);
     if (n !== lastBeep) { lastBeep = n; Audio8.play('beep'); }
@@ -1991,7 +2265,8 @@ function renderGame(now) {
   if (countdown > 0 && snap.state === 'PLAYING') {
     const n = Math.ceil(countdown), f = countdown - Math.floor(countdown);
     rr(W / 2 - 170, H / 2 - 150, 340, 210, 16); ctx.fillStyle = 'rgba(8,10,18,0.55)'; ctx.fill();
-    txt(snap.mode === 'dm' ? `DEATHMATCH · ${fmtTime(snap.timeLeft)}` : `ROUND ${snap.roundNum}  ·  ${MODES[snap.mode].name}`, W / 2, H / 2 - 116, 14, '#8890a4');
+    txt(MODES[snap.mode].timed ? `${MODES[snap.mode].name} · ${fmtTime(snap.timeLeft)}` : `ROUND ${snap.roundNum}  ·  ${MODES[snap.mode].name}`, W / 2, H / 2 - 116, 14, '#8890a4');
+    if (snap.mode === 'zombie') { const meZ = snap.players.find(p => p.id === myPid); if (meZ) txt(meZ.zombie ? 'BẠN LÀ ZOMBIE ĐẦU TIÊN! CẮN HẾT HỌ!' : 'SỐNG SÓT ĐẾN HẾT GIỜ!', W / 2, H / 2 + 74, 14, meZ.zombie ? '#7dff5a' : '#7fd8ff'); }
     txt(map.name.toUpperCase(), W / 2, H / 2 - 86, 26, '#ffffff');
     ctx.globalAlpha = 0.65 + 0.35 * f;
     txt(String(n), W / 2, H / 2 + 26, Math.round(80 + f * 24), ['#4dff88', '#ffd84a', '#ff5a5a'][n - 1] || '#ffffff');
@@ -2048,6 +2323,7 @@ function rebuildKeys() {
     KSETS[a].clear(); KSETS[a].add(primary[a]);
     for (const c of DEFAULT_KEYS[a].slice(1)) if (!taken.has(c)) KSETS[a].add(c);
     for (const c of KSETS[a]) KEYS_IN_USE.add(c);
+    KSETS[a].add('Touch_' + a); // on-screen controls
   }
 }
 rebuildKeys();
@@ -2070,6 +2346,7 @@ function toggleAudio(kind) {
 addEventListener('keydown', e => {
   Audio8.unlock();
   if (settingsOpen) { settingsKey(e); return; }
+  if (profileOpen) { if (e.code === 'Escape') closeProfile(); return; }
   if (e.target.tagName === 'INPUT') return;
   if (!e.repeat && e.code === 'KeyM') { toggleAudio('music'); return; }
   if (!e.repeat && e.code === 'KeyN') { toggleAudio('sfx'); return; }
@@ -2083,8 +2360,8 @@ addEventListener('keydown', e => {
     else if (K_RIGHT.has(e.code)) { if (isHost()) socket.emit('selectMap', 1); }
     else if (e.code === 'KeyQ') socket.emit('setColor', -1);
     else if (e.code === 'KeyE') socket.emit('setColor', 1);
-    else if (e.code === 'KeyZ') socket.emit('setAcc', -1);
-    else if (e.code === 'KeyX') socket.emit('setAcc', 1);
+    else if (e.code === 'KeyZ') cycleAcc(-1);
+    else if (e.code === 'KeyX') cycleAcc(1);
     else if (isStart(e.code)) socket.emit('startMatch');
     return;
   }
@@ -2120,6 +2397,72 @@ function sampleBits() {
   if (pend.uu) b |= IN.UTIL_UP;
   pend.jump = pend.ud = pend.uu = false;
   return b;
+}
+
+// =====================================================================
+//  PROGRESSION: XP at the end of each match, level-up / quest toasts
+// =====================================================================
+let matchAwarded = false, lastAward = null;
+function awardMatch(d) {
+  const me = d.slots.find(s => s.pid === myPid);
+  if (!me || !me.st) return;
+  matchAwarded = true;
+  const st = me.st, champ = d.matchWinnerTeam ? me.team === d.matchWinnerTeam : d.matchWinner === myPid;
+  const items = [['Hoàn thành trận', 40], [`${st.kills} K.O.`, st.kills * 12], [`${st.dmg} sát thương`, Math.round(st.dmg / 25)]];
+  if (me.wins) items.push([`${me.wins} vòng thắng`, me.wins * 10]);
+  if (d.mode === 'koth' && st.pts) items.push([`Giữ đồi ${st.pts}s`, st.pts]);
+  if (d.mode === 'ctf' && st.caps) items.push([`${st.caps} cờ`, st.caps * 30]);
+  if (d.mode === 'zombie' && st.infects) items.push([`${st.infects} lần cắn`, st.infects * 10]);
+  if (champ) items.push(['VÔ ĐỊCH!', 60]);
+  const total = items.reduce((a, i) => a + i[1], 0), before = Progress.levelInfo();
+  Progress.addXp(total);
+  Progress.track('matches'); Progress.track('dmg', st.dmg);
+  if (d.mode === 'koth') Progress.track('hill', st.pts || 0);
+  if (champ && MODES[d.mode].timed) Progress.track('rounds');
+  lastAward = { items: items.filter(i => i[1] > 0), total, before, after: Progress.levelInfo(), t: time };
+  Progress.state.total.matches++; if (champ) Progress.state.total.wins++;
+  syncProfile();
+}
+const toastQ = [];
+function pushToast(msg, dur = 2.6) { if (toastT <= 0) { toast = msg; toastT = dur; } else toastQ.push([msg, dur]); }
+const unlockName = u => u.kind === 'acc' ? 'phụ kiện ' + ACC_NAMES[u.key] : u.kind === 'color' ? 'màu ' + COLORS[u.key].name : 'hiệu ứng K.O. ' + KILL_FX[u.key].name;
+Progress.onLevel((lvl, unlocks) => {
+  Audio8.play('champion');
+  pushToast(`LÊN CẤP ${lvl}!` + (unlocks.length ? '  Mở khoá: ' + unlocks.map(unlockName).join(', ') : ''), 4);
+  syncProfile();
+});
+Progress.onQuest((q, xp) => { Audio8.play('capture'); pushToast(`✔ NHIỆM VỤ: ${Progress.questText(q, g => GUNS[g].name)}  +${xp} XP`, 3.2); });
+
+// ---- K.O. effects (unlocked by level, chosen in the profile) ----
+function killFx(kind, x, y) {
+  switch (kind) {
+    case 'confetti':
+      for (let i = 0; i < 40; i++) addP({ x, y, vx: rand(-300, 300), vy: rand(-500, -100), grav: 700, fr: 1, life: rand(0.8, 1.4), size: rand(3, 5), color: ['#ff4d5e', '#ffd84a', '#4dff88', '#4d9bff', '#ff6ac8'][i % 5] });
+      break;
+    case 'stars':
+      for (let i = 0; i < 8; i++) addP({ type: 'text', x: x + rand(-20, 20), y: y + rand(-20, 10), vx: rand(-120, 120), vy: rand(-160, -60), life: 0.9, text: '★', color: i % 2 ? '#ffd84a' : '#fff2a0', size: rand(14, 24) });
+      break;
+    case 'hearts':
+      for (let i = 0; i < 8; i++) addP({ type: 'text', x: x + rand(-24, 24), y: y + rand(-10, 10), vy: rand(-110, -50), life: 1.1, text: '♥', color: i % 2 ? '#ff6ac8' : '#ff4d7a', size: rand(14, 26) });
+      break;
+    case 'lightning': {
+      const pts = [[x + rand(-40, 40), 0]];
+      for (let yy = 40; yy < y; yy += 40) pts.push([x + rand(-26, 26), yy]);
+      pts.push([x, y]);
+      addP({ type: 'beam', x: 0, y: 0, pts, life: 0.35, color: '#bfe8ff' });
+      addP({ type: 'flash', x, y, size: 80, life: 0.15, color: '#e8f6ff' });
+      break;
+    }
+    case 'skull':
+      addP({ type: 'text', x, y: y - 20, vy: -35, life: 1.4, text: '☠', color: '#e8ecf4', size: 40 });
+      for (let i = 0; i < 8; i++) addP({ type: 'smoke', x: x + rand(-20, 20), y: y + rand(-10, 10), vx: rand(-30, 30), vy: rand(-60, -20), size: rand(8, 12), life: rand(0.6, 1), color: '#3a3040' });
+      break;
+    case 'galaxy':
+      addP({ type: 'ring', x, y, r0: 10, r1: 110, life: 0.7, color: '#b47dff' });
+      for (let i = 0; i < 36; i++) { const a = i / 36 * Math.PI * 2, sp = rand(80, 260); addP({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, fr: 2, life: rand(0.6, 1.1), size: rand(2, 4), color: ['#b47dff', '#6ac8ff', '#ffffff', '#ff6ac8'][i % 4], shrink: true }); }
+      addP({ type: 'text', x, y: y - 26, vy: -30, life: 1, text: '✦', color: '#e0c8ff', size: 28 });
+      break;
+  }
 }
 
 // =====================================================================
@@ -2184,6 +2527,124 @@ $('joinSettings').onclick = openSettings;
 showDebug = !!settings.net;
 
 // =====================================================================
+//  PROFILE MODAL - level, daily quests, K.O. effect picker, unlock roadmap
+// =====================================================================
+const profileEl = $('profile');
+let profileOpen = false;
+const KFX_ICON = { none: '✕', confetti: '🎉', stars: '★', hearts: '♥', lightning: '⚡', skull: '☠', galaxy: '✦' };
+function renderProfile() {
+  const L = Progress.levelInfo(), T = Progress.state.total;
+  $('pLvl').textContent = L.lvl;
+  $('pXpText').textContent = L.max ? 'CẤP TỐI ĐA' : `${L.into} / ${L.need} XP`;
+  $('pXpBar').style.width = (L.max ? 100 : L.into / L.need * 100) + '%';
+  $('pTotals').textContent = `${T.matches} trận · ${T.wins} vô địch`;
+  const qs = $('pQuests'); qs.innerHTML = '';
+  for (const q of Progress.quests) {
+    const el = document.createElement('div'); el.className = 'quest' + (q.done ? ' done' : '');
+    const top = document.createElement('div'); top.className = 'top';
+    const t = document.createElement('span'); t.textContent = (q.done ? '✔ ' : '') + Progress.questText(q, g => GUNS[g].name);
+    const x = document.createElement('span'); x.className = 'xp'; x.textContent = `${q.prog}/${q.n} · +${Progress.questXp(q)} XP`;
+    const b = document.createElement('div'); b.className = 'xpbar'; const i = document.createElement('i'); i.style.width = (q.prog / q.n * 100) + '%'; b.append(i);
+    top.append(t, x); el.append(top, b); qs.append(el);
+  }
+  const grid = $('kfxGrid'); grid.innerHTML = '';
+  for (const k of KILL_FX_KEYS) {
+    const b = document.createElement('button'), locked = Progress.kfxLocked(k);
+    b.className = Progress.state.kfx === k ? 'sel' : ''; b.disabled = locked;
+    const ic = document.createElement('span'); ic.textContent = locked ? '🔒' : KFX_ICON[k];
+    b.append(ic, locked ? `Lv${KILL_FX[k].lvl}` : KILL_FX[k].name);
+    b.onclick = () => { Progress.setKfx(k); syncProfile(); renderProfile(); killFxPreview(k); };
+    grid.append(b);
+  }
+  const next = Progress.unlocksAt(L.lvl + 1, 50).map(u => ({ u, lvl: u.kind === 'acc' ? Progress.ACC_LVL[u.key] : u.kind === 'color' ? Progress.COLOR_LVL[u.key] : KILL_FX[u.key].lvl }))
+    .sort((a, b) => a.lvl - b.lvl).slice(0, 5);
+  $('pUnlocks').innerHTML = '';
+  if (!next.length) $('pUnlocks').textContent = 'Đã mở khoá tất cả!';
+  for (const n of next) { const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = 'Lv' + n.lvl; d.append(b, ' · ' + unlockName(n.u)); $('pUnlocks').append(d); }
+  $('joinProfile').textContent = '★ Lv' + L.lvl;
+}
+function killFxPreview(k) { if (newest || joined) return; killFx(k, W / 2, H / 2); }
+function openProfile() { releaseAll(); profileOpen = true; renderProfile(); profileEl.classList.add('open'); }
+function closeProfile() { profileOpen = false; profileEl.classList.remove('open'); pressed.clear(); }
+$('profClose').onclick = closeProfile;
+$('joinProfile').onclick = openProfile;
+profileEl.addEventListener('pointerdown', e => { if (e.target === profileEl) closeProfile(); });
+$('joinProfile').textContent = '★ Lv' + Progress.level();
+
+// =====================================================================
+//  TOUCH CONTROLS - drag stick on the left, shoot / jump / skill on the right
+// =====================================================================
+const isTouch = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
+const touchEl = $('touch'), stickEl = $('stick'), stickKnob = stickEl.firstElementChild;
+let stickId = null, stickX = 0, stickY = 0;
+function touchKey(action, down) {
+  const code = 'Touch_' + action;
+  if (down) {
+    if (pressed.has(code)) return;
+    pressed.add(code);
+    if (action === 'jump') pend.jump = true;
+    if (action === 'util') pend.ud = true;
+  } else {
+    if (!pressed.has(code)) return;
+    pressed.delete(code);
+    if (action === 'util' && curState === 'PLAYING') pend.uu = true;
+  }
+}
+const tZone = $('tZone');
+tZone.addEventListener('pointerdown', e => {
+  if (stickId !== null) return;
+  Audio8.unlock();
+  stickId = e.pointerId; stickX = e.clientX; stickY = e.clientY;
+  try { tZone.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ }
+  stickEl.style.display = 'block'; stickEl.style.left = stickX + 'px'; stickEl.style.top = stickY + 'px'; stickKnob.style.transform = '';
+  $('stickHint').style.display = 'none';
+});
+tZone.addEventListener('pointermove', e => {
+  if (e.pointerId !== stickId) return;
+  const dx = clamp(e.clientX - stickX, -46, 46), dy = clamp(e.clientY - stickY, -46, 46);
+  stickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  touchKey('left', dx < -14); touchKey('right', dx > 14);
+});
+const stickEnd = e => {
+  if (e.pointerId !== stickId) return;
+  stickId = null; stickEl.style.display = 'none';
+  touchKey('left', false); touchKey('right', false);
+};
+tZone.addEventListener('pointerup', stickEnd); tZone.addEventListener('pointercancel', stickEnd);
+for (const [id, action] of [['tShoot', 'shoot'], ['tJump', 'jump'], ['tUtil', 'util']]) {
+  const el = $(id);
+  el.addEventListener('pointerdown', e => { e.preventDefault(); Audio8.unlock(); try { el.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ } el.classList.add('down'); touchKey(action, true); if (navigator.vibrate && action !== 'shoot') navigator.vibrate(8); });
+  const up = () => { el.classList.remove('down'); touchKey(action, false); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+}
+const tEmotes = $('tEmotes');
+EMOTES.slice(0, 4).forEach((t, i) => {
+  const b = document.createElement('button'); b.textContent = t;
+  b.addEventListener('pointerdown', e => { e.preventDefault(); socket.emit('emote', i); tEmotes.classList.remove('on'); });
+  tEmotes.append(b);
+});
+$('tChat').addEventListener('pointerdown', e => { e.preventDefault(); tEmotes.classList.toggle('on'); });
+function goFullscreen() {
+  const d = document.documentElement, req = d.requestFullscreen || d.webkitRequestFullscreen;
+  if (!document.fullscreenElement && req) {
+    try { const r = req.call(d); if (r && r.then) r.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* ignore */ } }).catch(() => {}); } catch (e) { /* ignore */ }
+  }
+}
+$('tFull').addEventListener('pointerdown', e => { e.preventDefault(); if (document.fullscreenElement) document.exitFullscreen(); else goFullscreen(); });
+document.addEventListener('contextmenu', e => { if (isTouch) e.preventDefault(); });
+let touchShown = false;
+function updateTouchUi() {
+  const show = isTouch && joined && curState === 'PLAYING' && !settingsOpen && !profileOpen;
+  if (show !== touchShown) {
+    touchShown = show; touchEl.classList.toggle('on', show);
+    if (!show) { for (const a of ['left', 'right', 'jump', 'shoot', 'util']) touchKey(a, false); stickId = null; stickEl.style.display = 'none'; tEmotes.classList.remove('on'); }
+    else $('stickHint').style.display = '';
+  }
+  document.body.classList.toggle('ingame', joined);
+}
+if (isTouch) canvas.addEventListener('pointerdown', () => { if (joined) goFullscreen(); }, { once: true });
+
+// =====================================================================
 //  PUBLIC ROOMS + QUICK PLAY (join screen)
 // =====================================================================
 const roomListEl = $('roomList');
@@ -2230,6 +2691,7 @@ function tick(now) {
   lastFrame = now;
   time += dt;
   toastT = Math.max(0, toastT - dt);
+  if (toastT <= 0 && toastQ.length) { [toast, toastT] = toastQ.shift(); }
 
   net.frames++;
   if (now - net.fpsT > 1000) { net.fps = Math.round(net.frames * 1000 / (now - net.fpsT)); net.frames = 0; net.fpsT = now; }
@@ -2275,5 +2737,6 @@ function tick(now) {
   else if (reconnecting) renderAttract();
   // otherwise a match is just starting and its first snapshot is a few ms away: keep the last frame
   if (reconnecting) drawReconnectBanner();
+  updateTouchUi();
 }
 requestAnimationFrame(frame);

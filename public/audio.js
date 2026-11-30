@@ -83,6 +83,7 @@ window.Audio8 = (() => {
     grenade:  [['t', { type: 'sine', f0: 160, f1: 70, dur: 0.14, vol: 0.4 }], ['h', { f0: 700, f1: 200, dur: 0.12, vol: 0.2 }]],
     frost:    [['t', { type: 'sine', f0: 2200, f1: 3400, dur: 0.06, vol: 0.07 }], ['h', { filter: 'highpass', f0: 5000, dur: 0.05, vol: 0.08 }]],
     boomerang:[['h', { filter: 'bandpass', f0: 700, f1: 1500, q: 2, dur: 0.22, vol: 0.2 }], ['t', { type: 'triangle', f0: 300, f1: 500, dur: 0.12, vol: 0.08 }]],
+    thunder:  [['t', { type: 'sawtooth', f0: 90, f1: 1800, dur: 0.12, vol: 0.2 }], ['h', { f0: 4000, f1: 300, dur: 0.45, vol: 0.4 }], ['t', { type: 'sine', f0: 70, f1: 30, dur: 0.4, vol: 0.4 }]],
     rocket:   [['h', { filter: 'bandpass', f0: 400, f1: 1800, q: 0.7, dur: 0.4, vol: 0.32 }], ['t', { type: 'sawtooth', f0: 110, f1: 55, dur: 0.25, vol: 0.12 }]],
   };
   const SFX = {
@@ -122,6 +123,12 @@ window.Audio8 = (() => {
     catch:     [['h', { filter: 'highpass', f0: 2600, dur: 0.03, vol: 0.18 }], ['t', { f0: 700, dur: 0.05, vol: 0.06, delay: 0.02 }]],
     emote:     [['t', { type: 'sine', f0: 990, dur: 0.06, vol: 0.08 }], ['t', { type: 'sine', f0: 1320, dur: 0.08, vol: 0.08, delay: 0.06 }]],
     champion:  [[523, 0], [659, 0.12], [784, 0.24], [1047, 0.36], [784, 0.52], [1047, 0.64]].map(([f, d]) => ['t', { f0: f, dur: 0.3, vol: 0.14, delay: d }]),
+    event:     [[392, 0], [523, 0.12], [392, 0.24], [523, 0.36]].map(([f, d]) => ['t', { type: 'square', f0: f, dur: 0.1, vol: 0.12, delay: d }]),
+    hill:      [['t', { type: 'triangle', f0: 660, f1: 990, dur: 0.25, vol: 0.12 }], ['t', { type: 'triangle', f0: 990, dur: 0.2, vol: 0.08, delay: 0.2 }]],
+    capture:   [[523, 0], [659, 0.08], [784, 0.16], [1047, 0.24], [1319, 0.36]].map(([f, d]) => ['t', { f0: f, dur: 0.2, vol: 0.13, delay: d }]),
+    flagTake:  [['t', { type: 'square', f0: 880, f1: 440, dur: 0.12, vol: 0.12 }], ['t', { type: 'square', f0: 880, f1: 440, dur: 0.12, vol: 0.12, delay: 0.14 }]],
+    flagReturn:[['t', { type: 'triangle', f0: 440, f1: 880, dur: 0.2, vol: 0.12 }]],
+    infect:    [['t', { type: 'sawtooth', f0: 160, f1: 60, dur: 0.4, vol: 0.18 }], ['h', { filter: 'bandpass', f0: 500, f1: 200, q: 2, dur: 0.35, vol: 0.2 }]],
     noUtil:    [['t', { f0: 160, dur: 0.08, vol: 0.08 }]],
   };
 

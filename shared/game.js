@@ -36,16 +36,36 @@ const COUNTDOWN = 3;
 
 const CRATE_INTERVAL = 6, FIRST_CRATE = 3, MAX_CRATES = 2;
 
-// Game modes. ffa/team are rounds (last one / last team standing, first to N round wins);
-// dm is one timed round with respawns, most kills wins.
+// Game modes.
+//  rounds: last one / last team / last humans standing win a round, first to N round wins.
+//  timed:  one long round with respawns until the clock runs out (ctf also ends at N captures).
+//  teams:  players pick Red / Blue in the lobby.
 const MODES = {
-  ffa:  { name: 'ĐẤU ĐƠN',    rounds: true },
-  team: { name: 'ĐẤU ĐỘI',    rounds: true },
-  dm:   { name: 'DEATHMATCH', rounds: false },
+  ffa:    { name: 'ĐẤU ĐƠN',      rounds: true },
+  team:   { name: 'ĐẤU ĐỘI',      rounds: true, teams: true },
+  dm:     { name: 'DEATHMATCH',   timed: true },
+  koth:   { name: 'VUA NGỌN ĐỒI', timed: true },
+  ctf:    { name: 'CƯỚP CỜ',      timed: true, teams: true },
+  zombie: { name: 'ZOMBIE',       rounds: true },
 };
 const MODE_KEYS = Object.keys(MODES);
-const TARGETS = [3, 5, 7];        // round wins needed (ffa / team)
-const TIME_LIMITS = [120, 180, 300]; // seconds (dm)
+const TARGETS = [3, 5, 7];        // round wins (ffa / team / zombie) or flag captures (ctf)
+const TIME_LIMITS = [120, 180, 300]; // seconds (dm / koth)
+const CTF_TIME = 300, CTF_RESPAWN = 3, FLAG_RETURN = 15, CARRIER_MUL = 0.85;
+const HILL_MOVE = 25, HILL_W = 160, HILL_H = 96;
+const ZOMBIE_ROUND = 90, ZOMBIE_RESPAWN = 3, ZOMBIE_MUL = 1.1, ZOMBIE_ARMOR = 0.8, ZOMBIE_WAKE = 3;
+// random map events (lobby toggle): meteor shower, blackout, supply drop with the Thunder gun
+const EVENTS = {
+  meteor:   { name: 'MƯA THIÊN THẠCH!', color: '#ff8a3d', dur: 7 },
+  blackout: { name: 'MẤT ĐIỆN!',         color: '#9aa8ff', dur: 12 },
+  drop:     { name: 'THẢ HÀNG TIẾP TẾ!', color: '#ffe14d', dur: 3 },
+};
+const EVENT_KEYS = Object.keys(EVENTS);
+// cosmetic K.O. effects unlocked by level (progression lives on each player's own device)
+const KILL_FX = { none: { name: 'Mặc định', lvl: 1 }, confetti: { name: 'Pháo giấy', lvl: 3 }, stars: { name: 'Ngôi sao', lvl: 6 },
+  hearts: { name: 'Trái tim', lvl: 9 }, lightning: { name: 'Sấm sét', lvl: 12 }, skull: { name: 'Đầu lâu', lvl: 16 }, galaxy: { name: 'Thiên hà', lvl: 20 } };
+const KILL_FX_KEYS = Object.keys(KILL_FX);
+const EVENT_FIRST = 30, EVENT_GAP = 40, METEOR_WARN = 1.1, METEOR_SPLASH = 70, METEOR_DMG = 24;
 const TEAMS = { 1: { name: 'ĐỎ', color: '#ff5a5a' }, 2: { name: 'XANH', color: '#4d9bff' } };
 const DM_RESPAWN = 2, DM_INVULN = 1.5;
 
@@ -76,6 +96,7 @@ const GUNS = {
   // Frost Ray: weak but every hit slows the target for a moment.
   frost:    { name: 'Frost Ray',     interval: 0.11, dmg: 2.4, minDmg: 1.4, range: 600,  speed: 1400, mag: 30,  reload: 1.8, spread: 2,   pellets: 1, kb: 20,  push: 5,   len: 28, tail: 22, shake: 0, color: '#9ef0ff', weight: 9,  ammo: 'cell', slow: 1.2 },
   // Boomerang: flies out, comes back through walls, hits on the way out and back; catching it refunds ammo.
+  thunder:  { name: 'Thunder',       interval: 0.5,  dmg: 34,  minDmg: 26,  range: 1400, speed: 4000, mag: 8,   reload: 2.4, spread: 0,   pellets: 1, kb: 260, push: 80,  len: 34, tail: 90, shake: 4, color: '#ffe14d', weight: 0,  ammo: 'cell', pierce: true, beam: true, super: true },
   boomerang:{ name: 'Boomerang',     interval: 0.45, dmg: 9,   minDmg: 9,   range: 440,  speed: 760,  mag: 3,   reload: 1.6, spread: 0,   pellets: 1, kb: 120, push: 0,   len: 18, tail: 0,  shake: 0, color: '#ffb84d', weight: 8,  ammo: 'boomerang', pierce: true, boomer: true },
 };
 const GUN_KEYS = Object.keys(GUNS);
@@ -340,7 +361,7 @@ function moveStep(p, dt, map, emit, tick) {
     return dir;
   }
 
-  const mul = (p.speedT > 0 ? SPEED_MUL : 1) * (p.slowT > 0 ? SLOW_MUL : 1);
+  const mul = (p.speedT > 0 ? SPEED_MUL : 1) * (p.slowT > 0 ? SLOW_MUL : 1) * (p.zombie ? ZOMBIE_MUL : 1) * (p.flag ? CARRIER_MUL : 1);
   const maxRun = RUN_SPEED * mul * (g.moveMul && inp.down ? g.moveMul : 1);
   const accel = (p.onGround ? GROUND_ACCEL : AIR_ACCEL) * Math.max(1, mul);
   const fric = p.onGround ? GROUND_FRICTION : AIR_FRICTION;
@@ -554,6 +575,7 @@ function playerStep(p, dt, env) {
     p.aim = angLerp(p.aim, want, 1 - Math.exp(-dt * 25));
     p.facing = dx >= 0 ? 1 : -1;
   } else if (dir) { p.facing = dir; p.aim = dir > 0 ? 0 : Math.PI; }
+  if (p.zombie) { p.reload = 0; p.spin = 0; p.burstLeft = 0; return; } // claws, no gun
 
   p.cd = Math.max(0, p.cd - dt);
   if (p.reload > 0) {
@@ -619,7 +641,8 @@ function encPlayer(p, exact) {
     b(p.flash), a(p.invuln), b(p.squash), b(p.recoil), b(p.frozen), a(p.runPhase),
     b(p.coyote), b(p.jumpBuf), p.airJumps, b(p.dustT), p.seq || 0,
     b(p.cd), p.burstLeft, b(p.burstT),
-    p.team || 0, a(p.armor), b(p.speedT), b(p.slowT), p.onMover, b(p.tpCd), b(p.respawnT), p.stepTick || 0];
+    p.team || 0, a(p.armor), b(p.speedT), b(p.slowT), p.onMover, b(p.tpCd), b(p.respawnT), p.stepTick || 0,
+    p.zombie ? 1 : 0, p.flag || 0];
 }
 function decPlayer(a) {
   return {
@@ -631,6 +654,7 @@ function decPlayer(a) {
     coyote: a[25], jumpBuf: a[26], airJumps: a[27], dustT: a[28], seq: a[29],
     cd: a[30], burstLeft: a[31], burstT: a[32],
     team: a[33], armor: a[34], speedT: a[35], slowT: a[36], onMover: a[37], tpCd: a[38], respawnT: a[39], stepTick: a[40],
+    zombie: !!a[41], flag: a[42] || 0,
   };
 }
 function encBullet(b) {
@@ -640,6 +664,10 @@ function encBullet(b) {
 function decBullet(a) {
   return { id: a[0], x: a[1], y: a[2], vx: a[3], vy: a[4], gun: GUN_KEYS[a[5]], dist: a[6], seg: a[7], age: a[8], mult: a[9], owner: a[10], pts: a[11] || null };
 }
+function encHill(h) { return h ? [Math.round(h.x), Math.round(h.y), h.w, h.h, h.owner, r1(h.t)] : 0; }
+function decHill(a) { return a ? { x: a[0], y: a[1], w: a[2], h: a[3], owner: a[4], t: a[5] } : null; }
+function encFlags(f) { return f ? [1, 2].map(t => [r1(f[t].x), r1(f[t].y), f[t].carrier == null ? -1 : f[t].carrier, r1(f[t].home.x), r1(f[t].home.y)]) : 0; }
+function decFlags(a) { return a ? a.map((f, i) => ({ team: i + 1, x: f[0], y: f[1], carrier: f[2] < 0 ? null : f[2], home: { x: f[3], y: f[4] } })) : null; }
 function encCrate(c) { return [c.id, r1(c.x), r1(c.y), GUN_KEYS.indexOf(c.gun), r2(c.t)]; }
 function decCrate(a) { return { id: a[0], x: a[1], y: a[2], gun: GUN_KEYS[a[3]], t: a[4] }; }
 function encShield(s) { return [s.id, r1(s.x), r1(s.y), r1(s.r), r3(s.flash), r2(s.t), s.owner]; }
@@ -647,7 +675,7 @@ function decShield(a) { return { id: a[0], x: a[1], y: a[2], r: a[3], flash: a[4
 function encPickup(k) { return [k.id, r1(k.x), r1(k.y), PICKUP_KEYS.indexOf(k.kind), r2(k.t)]; }
 function decPickup(a) { return { id: a[0], x: a[1], y: a[2], kind: PICKUP_KEYS[a[3]], t: a[4] }; }
 
-const newStats = () => ({ shots: 0, hits: 0, dmg: 0, kills: 0, deaths: 0, guns: {} });
+const newStats = () => ({ shots: 0, hits: 0, dmg: 0, kills: 0, deaths: 0, guns: {}, pts: 0, caps: 0, infects: 0 });
 // Most-used gun from a stats object ("shots fired with it").
 function favGun(st) {
   let best = null, n = 0;
@@ -665,6 +693,7 @@ function createGame() {
     players: [], bullets: [], crates: [], shields: [], pickups: [],
     crateTimer: 0, pickupTimer: 0, roundNum: 0, endTimer: 0, winner: null, winnerTeam: 0, roundStartCount: 0,
     teamWins: { 1: 0, 2: 0 }, stats: {}, matchWinner: null, matchWinnerTeam: 0,
+    hill: null, flags: null, zero: null, lastInfector: null, mapEvents: true, event: null, eventTimer: EVENT_FIRST, meteors: [],
     shake: 0, time: 0, bannerT: 0, countdown: 0,
     events: [], // cosmetic fx since the last broadcast; the server flushes it
     kills: [],  // {by, victim} since the server last read it
@@ -683,7 +712,7 @@ function createGame() {
   function makePlayer(slot, sp) {
     const col = COLORS[slot.colorIdx] || COLORS[0];
     return {
-      id: slot.pid, color: col.color, dark: col.dark, team: game.mode === 'team' ? (slot.team || 1) : 0,
+      id: slot.pid, color: col.color, dark: col.dark, team: MODES[game.mode].teams ? (slot.team || 1) : game.mode === 'zombie' ? 1 : 0, zombie: false, flag: 0,
       x: sp.x - PW / 2, y: sp.y - PH, vx: 0, vy: 0,
       onGround: true, coyote: 0, frozen: 0, jumpBuf: 0, airJumps: AIR_JUMPS, jumping: false,
       hp: MAX_HP, hpLag: MAX_HP, alive: true, armor: 0, speedT: 0, slowT: 0, onMover: -1, tpCd: 0, respawnT: 0,
@@ -713,7 +742,8 @@ function createGame() {
     const list = slotList.slice().sort((a, b) => a.pid - b.pid);
     const m = game.map, all = m.spawns.concat(m.extraSpawns);
     // teams start on opposite sides; free-for-all spreads everyone out
-    const order = game.mode === 'team'
+    const sides = !!MODES[game.mode].teams;
+    const order = sides
       ? list.slice().sort((a, b) => (a.team || 1) - (b.team || 1) || a.pid - b.pid)
       : list;
     const left = all.filter(sp => sp[0] < COLS / 2).sort((a, b) => a[0] - b[0]);
@@ -721,7 +751,7 @@ function createGame() {
     let li = 0, ri = 0;
     game.players = order.map((s, i) => {
       let sp;
-      if (game.mode === 'team') sp = (s.team || 1) === 1 ? left[li++ % left.length] : right[ri++ % right.length];
+      if (sides) sp = (s.team || 1) === 1 ? left[li++ % left.length] : right[ri++ % right.length];
       else sp = i < m.spawns.length ? m.spawns[i] : m.extraSpawns[(i - m.spawns.length) % m.extraSpawns.length];
       const p = makePlayer(s, spawnPt(sp));
       if (p.x > W / 2) { p.aim = Math.PI; p.facing = -1; }
@@ -732,7 +762,19 @@ function createGame() {
     game.endTimer = 0; game.winner = null; game.winnerTeam = 0; game.shake = 0;
     game.state = 'PLAYING'; game.bannerT = 0; game.countdown = COUNTDOWN;
     game.roundStartCount = game.players.length;
-    if (game.mode === 'dm') game.timeLeft = game.timeLimit;
+    game.timeLeft = game.mode === 'ctf' ? CTF_TIME : game.mode === 'zombie' ? ZOMBIE_ROUND : game.timeLimit;
+    game.event = null; game.meteors = []; game.eventTimer = EVENT_FIRST;
+    game.hill = null; game.flags = null; game.zero = null; game.lastInfector = null;
+    if (game.mode === 'koth') moveHill();
+    if (game.mode === 'ctf') {
+      const home = t => { const sp = spawnPt(t === 1 ? left[0] : right[0]); return { x: sp.x, y: sp.y - 4 }; };
+      game.flags = { 1: { team: 1, home: home(1), x: 0, y: 0, carrier: null, dropT: 0 }, 2: { team: 2, home: home(2), x: 0, y: 0, carrier: null, dropT: 0 } };
+      for (const f of Object.values(game.flags)) { f.x = f.home.x; f.y = f.home.y; }
+    }
+    if (game.mode === 'zombie' && game.players.length > 1) { // patient zero
+      const z = game.players[Math.floor(Math.random() * game.players.length)];
+      game.zero = z.id; turnZombie(z); z.frozen = ZOMBIE_WAKE; // humans get a head start
+    }
     for (const p of game.players) puff(p.x + PW / 2, p.y + PH / 2, p.color);
   }
 
@@ -766,6 +808,145 @@ function createGame() {
       gun: 'pistol', mag: GUNS.pistol.mag, reload: 0, cd: 0, burstLeft: 0, spin: 0, utilT: 0, lastBy: null,
     });
     puff(best.x, best.y - PH / 2, p.color);
+    if (game.mode === 'ctf' || p.zombie) { // ctf: back at your own side; zombies keep their claws
+      if (game.mode === 'ctf') {
+        const own = m.spawns.concat(m.extraSpawns).filter(sp => (p.team === 1) === (sp[0] < COLS / 2));
+        if (own.length) { const pt = spawnPt(own[Math.floor(Math.random() * own.length)]); p.x = pt.x - PW / 2; p.y = pt.y - PH; }
+      }
+      if (p.zombie) { p.armor = 0; p.gun = 'pistol'; }
+    }
+  }
+
+  // ---- zombie ----
+  function turnZombie(p) {
+    p.zombie = true; p.team = 2; p.flag = 0;
+    p.gun = 'pistol'; p.mag = 0; p.reload = 0; p.spin = 0; p.burstLeft = 0; p.armor = 0;
+    if (p.util === 'shield' && p.utilT > 0) p.utilT = 0.01;
+  }
+  function infect(h, z) {
+    turnZombie(h);
+    h.frozen = 0.4; h.invuln = 0.8;
+    statsOf(z.id).infects++; statsOf(z.id).kills++; statsOf(h.id).deaths++;
+    game.lastInfector = z.id;
+    game.kills.push({ by: z.id, victim: h.id });
+    emit('kill', { x: h.x + PW / 2, y: h.y + PH / 2, color: '#7dff5a', dark: '#2d6a1f', v: h.id, by: z.id, g: 'infect', fell: false });
+    text(h.x + PW / 2, h.y - 30, 'BỊ NHIỄM!', '#7dff5a', 18, -50, 1);
+  }
+  function updateZombies() {
+    for (const z of game.players) {
+      if (!z.alive || !z.zombie || z.frozen > 0) continue;
+      for (const h of game.players) {
+        if (h.zombie || !h.alive || h.invuln > 0 || isDashing(h)) continue;
+        if (Math.abs(z.x - h.x) < PW - 2 && Math.abs(z.y - h.y) < PH - 4) infect(h, z);
+      }
+    }
+  }
+
+  // ---- king of the hill ----
+  function moveHill() {
+    const low = game.map.crates.filter(sp => sp[1] * TILE > 300); // keep the hill clear of the HUD
+    const spots = low.length >= 2 ? low : game.map.crates, prev = game.hill;
+    let pick = spots[Math.floor(Math.random() * spots.length)];
+    for (let i = 0; i < 6 && prev && pick[0] * TILE + TILE / 2 === prev.x + HILL_W / 2; i++) pick = spots[Math.floor(Math.random() * spots.length)];
+    const cx = pick[0] * TILE + TILE / 2, surf = pick[1] * TILE;
+    game.hill = { x: cx - HILL_W / 2, y: surf - HILL_H, w: HILL_W, h: HILL_H, owner: 0, t: HILL_MOVE };
+    if (prev) { ring(cx, surf - HILL_H / 2, 10, 90, '#ffd84a', 0.6); text(cx, surf - HILL_H - 10, 'ĐỒI MỚI!', '#ffd84a', 18, -40, 1.2); emit('hill', { x: cx, y: surf }); }
+  }
+  function updateHill(dt) {
+    const h = game.hill;
+    if ((h.t -= dt) <= 0) { moveHill(); return; }
+    const inside = game.players.filter(p => p.alive && p.x + PW / 2 > h.x && p.x + PW / 2 < h.x + h.w && p.y + PH > h.y && p.y + PH <= h.y + h.h + 2);
+    h.owner = inside.length === 1 ? inside[0].id : inside.length > 1 ? -1 : 0;
+    if (inside.length === 1) statsOf(inside[0].id).pts += dt;
+  }
+
+  // ---- capture the flag ----
+  function dropFlag(p) {
+    if (!p.flag || !game.flags) return;
+    const f = game.flags[p.flag];
+    p.flag = 0; f.carrier = null; f.dropT = 0;
+    if (p.y > H) { f.x = f.home.x; f.y = f.home.y; text(f.x, f.y - 30, 'CỜ VỀ NHÀ', TEAMS[f.team].color, 15, -40, 1); return; }
+    f.x = clamp(p.x + PW / 2, 20, W - 20); f.y = clamp(p.y + PH - 4, 20, H - 20);
+    emit('flag', { f: 'drop', team: f.team, x: f.x, y: f.y });
+  }
+  function updateFlags(dt) {
+    for (const f of Object.values(game.flags)) {
+      if (f.carrier != null) {
+        const c = byId(f.carrier);
+        if (!c || !c.alive) { f.carrier = null; f.x = f.home.x; f.y = f.home.y; continue; }
+        f.x = c.x + PW / 2; f.y = c.y + PH - 4;
+      } else if ((f.x !== f.home.x || f.y !== f.home.y) && (f.dropT += dt) >= FLAG_RETURN) {
+        f.x = f.home.x; f.y = f.home.y; f.dropT = 0;
+        emit('flag', { f: 'return', team: f.team, x: f.x, y: f.y });
+      }
+    }
+    for (const p of game.players) {
+      if (!p.alive || p.frozen > 0) continue;
+      for (const f of Object.values(game.flags)) {
+        if (f.carrier != null || !touching(p, f.x, f.y - 14)) continue;
+        const atHome = f.x === f.home.x && f.y === f.home.y;
+        if (f.team !== p.team) { // grab the enemy flag
+          f.carrier = p.id; p.flag = f.team;
+          emit('flag', { f: 'take', team: f.team, pid: p.id, x: f.x, y: f.y });
+        } else if (!atHome) { // return your own dropped flag
+          f.x = f.home.x; f.y = f.home.y; f.dropT = 0; statsOf(p.id).pts += 1;
+          emit('flag', { f: 'return', team: f.team, pid: p.id, x: f.x, y: f.y });
+        }
+      }
+      // capture: carrying their flag, standing at your own flag while it's home
+      const own = game.flags[p.team];
+      if (p.flag && own && own.carrier == null && own.x === own.home.x && own.y === own.home.y && touching(p, own.home.x, own.home.y - 14)) {
+        const f = game.flags[p.flag];
+        p.flag = 0; f.carrier = null; f.x = f.home.x; f.y = f.home.y; f.dropT = 0;
+        game.teamWins[p.team]++; statsOf(p.id).caps++;
+        emit('flag', { f: 'cap', team: p.team, pid: p.id, x: own.home.x, y: own.home.y });
+        game.shake = Math.max(game.shake, 6);
+      }
+    }
+  }
+
+  // ---- random map events ----
+  function landingY(x) { // first surface in that column, from the top
+    const c = Math.floor(x / TILE);
+    for (let r = 0; r < ROWS; r++) { const t = tileAt(game.map, c, r); if (t === 1 || t === 2) return r * TILE; }
+    return null;
+  }
+  function startEvent(type) {
+    game.event = { type, t: EVENTS[type].dur };
+    emit('event', { type });
+    if (type === 'drop') {
+      const free = game.map.crates.filter(([cc, r]) => !spotTaken(cc, r));
+      const [cc, r] = free.length ? free[Math.floor(Math.random() * free.length)] : game.map.crates[0];
+      game.crates = game.crates.filter(c => !(c.cc === cc && c.r === r));
+      game.crates.push({ id: ++game._cid, cc, r, x: cc * TILE + TILE / 2, y: r * TILE - 16, gun: 'thunder', t: 0, dead: false });
+    }
+  }
+  function updateEvents(dt) {
+    if (game.event) {
+      const e = game.event;
+      if (e.type === 'meteor' && e.t > 1 && Math.random() < dt / 0.3) {
+        const x = rand(48, W - 48), y = landingY(x);
+        if (y != null) game.meteors.push({ x, y, t: METEOR_WARN });
+      }
+      if ((e.t -= dt) <= 0) game.event = null;
+    } else if (game.mapEvents && game.state === 'PLAYING' && (game.eventTimer -= dt) <= 0) {
+      game.eventTimer = EVENT_GAP + rand(0, 15);
+      startEvent(EVENT_KEYS[Math.floor(Math.random() * EVENT_KEYS.length)]);
+    }
+    for (const m of game.meteors) {
+      if ((m.t -= dt) > 0) continue;
+      m.dead = true;
+      for (const p of game.players) {
+        if (!p.alive) continue;
+        const dx = p.x + PW / 2 - m.x, dy = p.y + PH / 2 - (m.y - 10), d = Math.hypot(dx, dy), reach = METEOR_SPLASH + PW / 2;
+        if (d > reach) continue;
+        const f = 1 - clamp(d / reach, 0, 1) * 0.6, n = d || 1;
+        hurt(p, METEOR_DMG * f, dx / n, dy / n - 0.4, 380 * f, null, 'meteor', 0);
+      }
+      emit('explode', { x: m.x, y: m.y - 10, splash: METEOR_SPLASH });
+      game.shake = Math.max(game.shake, 10);
+    }
+    game.meteors = game.meteors.filter(m => !m.dead);
   }
 
   // Fell off the bottom: original fall damage + respawn. Returns true if that killed the player.
@@ -842,6 +1023,8 @@ function createGame() {
     if (!p.alive || p.invuln > 0 || dmg <= 0 || isDashing(p)) return 0;
     if (src !== p.id && friendly(srcTeam, p)) return 0; // no friendly fire
     if (src != null && src !== p.id) { p.lastBy = src; p.lastGun = gun; p.lastHitT = game.time; }
+    if (src == null && gun) { p.lastEnv = gun; p.lastEnvT = game.time; }
+    if (p.zombie) dmg *= ZOMBIE_ARMOR;
     let left = dmg;
     if (p.armor > 0) { const a = Math.min(p.armor, left); p.armor -= a; left -= a; }
     const dealt = Math.min(p.hp, left) + (dmg - left);
@@ -865,8 +1048,14 @@ function createGame() {
     game.kills.push({ by, victim: p.id });
     statsOf(p.id).deaths++;
     if (by != null && by !== p.id) statsOf(by).kills++;
-    if (game.mode === 'dm') p.respawnT = DM_RESPAWN;
-    emit('kill', { x: cx, y: cy, color: p.color, dark: p.dark, v: p.id, by, g: recent ? p.lastGun : null, fell: !!fell });
+    if (game.mode === 'dm' || game.mode === 'koth') p.respawnT = DM_RESPAWN;
+    if (game.mode === 'ctf') { dropFlag(p); p.respawnT = CTF_RESPAWN; }
+    if (game.mode === 'zombie') { // humans come back as zombies; zombies just respawn
+      p.respawnT = ZOMBIE_RESPAWN;
+      if (!p.zombie) { turnZombie(p); if (by != null) game.lastInfector = by; }
+    }
+    const env = !recent && p.lastEnv && game.time - p.lastEnvT < 3 ? p.lastEnv : null;
+    emit('kill', { x: cx, y: cy, color: p.color, dark: p.dark, v: p.id, by, g: recent ? p.lastGun : env, fell: !!fell });
     game.shake = Math.max(game.shake, 9);
   }
 
@@ -1003,7 +1192,7 @@ function createGame() {
   }
   const spotTaken = (cc, r) => game.crates.some(c => c.cc === cc && c.r === r) || game.pickups.some(k => k.cc === cc && k.r === r);
   function spawnCrate() {
-    if (game.crates.length >= MAX_CRATES) return;
+    if (game.crates.filter(c => !GUNS[c.gun].super).length >= MAX_CRATES) return;
     const free = game.map.crates.filter(([cc, r]) => !spotTaken(cc, r));
     if (!free.length) return;
     const [cc, r] = free[Math.floor(Math.random() * free.length)];
@@ -1014,11 +1203,11 @@ function createGame() {
   }
   const touching = (p, x, y) => Math.abs(p.x + PW / 2 - x) < PW / 2 + 13 && Math.abs(p.y + PH / 2 - y) < PH / 2 + 13;
   function updateCrates(dt) {
-    if (game.state === 'PLAYING') { game.crateTimer -= dt; if (game.crateTimer <= 0) { game.crateTimer = CRATE_INTERVAL; spawnCrate(); } }
+    if (game.state === 'PLAYING') { game.crateTimer -= dt; if (game.crateTimer <= 0) { game.crateTimer = game.mode === 'zombie' ? CRATE_INTERVAL * 0.6 : CRATE_INTERVAL; spawnCrate(); } }
     for (const c of game.crates) {
       c.t += dt;
       for (const p of game.players) {
-        if (!p.alive || !touching(p, c.x, c.y)) continue;
+        if (!p.alive || p.zombie || !touching(p, c.x, c.y) || (GUNS[c.gun].super && c.t < 1)) continue;
         const g = GUNS[c.gun];
         p.gun = c.gun; p.mag = g.mag; p.reload = 0; p.cd = 0.1; p.burstLeft = 0; p.spin = 0;
         text(c.x, c.y - 24, g.name.toUpperCase(), g.color, 16, -50, 1);
@@ -1065,7 +1254,7 @@ function createGame() {
 
   // Who has won the whole match (rounds modes)? Returns {pid} or {team} or null.
   function matchDecided(slots) {
-    if (game.mode === 'team') {
+    if (MODES[game.mode].teams) {
       for (const t of [1, 2]) if (game.teamWins[t] >= game.target) return { team: t };
       return null;
     }
@@ -1100,6 +1289,10 @@ function createGame() {
     updateBullets(dt);
     updateCrates(dt);
     updatePickups(dt);
+    updateEvents(dt);
+    if (game.mode === 'zombie') updateZombies();
+    if (game.mode === 'koth') updateHill(dt);
+    if (game.mode === 'ctf') updateFlags(dt);
     for (const p of game.players) {
       if (p.dmgAccT > 0) {
         p.dmgAccT -= dt;
@@ -1111,18 +1304,37 @@ function createGame() {
       }
     }
 
-    if (game.mode === 'dm') {
+    if (MODES[game.mode].timed || game.mode === 'zombie')
       for (const p of game.players) if (!p.alive && p.respawnT > 0 && (p.respawnT -= dt) <= 0) dmRevive(p);
-      if (game.state === 'PLAYING' && (game.timeLeft -= dt) <= 0) {
+
+    if (MODES[game.mode].timed) {
+      if (game.state !== 'PLAYING') return;
+      if (game.mode === 'ctf') { const d = matchDecided(slots); if (d) { endMatch(d); return; } }
+      if ((game.timeLeft -= dt) <= 0) {
         game.timeLeft = 0;
-        const best = Object.keys(game.stats).map(Number)
-          .sort((a, b) => (game.stats[b].kills - game.stats[a].kills) || (game.stats[a].deaths - game.stats[b].deaths))[0];
-        endMatch(best != null ? { pid: best } : null);
+        if (game.mode === 'ctf') { const [a, b] = [game.teamWins[1], game.teamWins[2]]; endMatch(a === b ? null : { team: a > b ? 1 : 2 }); return; }
+        const key = game.mode === 'koth' ? 'pts' : 'kills';
+        const ids = game.players.map(p => p.id).filter(id => game.stats[id]);
+        const best = ids.sort((a, b) => (game.stats[b][key] - game.stats[a][key]) || (game.stats[a].deaths - game.stats[b].deaths))[0];
+        endMatch(best != null && game.stats[best][key] > 0 ? { pid: best } : null);
       }
       return;
     }
 
     if (game.state !== 'PLAYING' || game.roundStartCount <= 1) return;
+    if (game.mode === 'zombie') {
+      const humans = game.players.filter(p => p.alive && !p.zombie).length, anyHuman = game.players.some(p => !p.zombie);
+      const timeUp = (game.timeLeft -= dt) <= 0;
+      if (anyHuman && humans > 0 && !timeUp) { game.endTimer = 0; return; }
+      game.timeLeft = Math.max(0, game.timeLeft);
+      if ((game.endTimer += dt) <= 0.9 && !timeUp) return;
+      game.winner = null;
+      const credit = id => { const s = slots[id]; if (s) s.wins = (s.wins || 0) + 1; };
+      if (humans > 0) { game.winnerTeam = 1; for (const p of game.players) if (p.alive && !p.zombie) credit(p.id); }
+      else { game.winnerTeam = 2; if (game.zero != null) credit(game.zero); if (game.lastInfector != null && game.lastInfector !== game.zero) credit(game.lastInfector); }
+      game.state = 'ROUND_OVER';
+      return;
+    }
     const alive = game.players.filter(p => p.alive);
     const teamsAlive = new Set(alive.map(p => p.team));
     const over = game.mode === 'team' ? teamsAlive.size <= 1 : alive.length <= 1;
@@ -1143,7 +1355,7 @@ function createGame() {
     game.state = 'ROUND_OVER';
   }
 
-  return { game, update, startMatch, startRound, applyInput, matchDecided, endMatch };
+  return { game, update, startMatch, startRound, applyInput, matchDecided, endMatch, startEvent };
 }
 
 const api = {
@@ -1154,6 +1366,7 @@ const api = {
   clamp, rand, rng, angLerp, tileAt, spawnPt, moverPos, favGun,
   moveStep, playerStep, applyInputBits, fireCore, fireFx, pivot, tapUtility, isDashing, isCloaked,
   encPlayer, decPlayer, encBullet, decBullet, encCrate, decCrate, encShield, decShield, encPickup, decPickup,
+  encHill, decHill, encFlags, decFlags, KILL_FX, KILL_FX_KEYS, EVENTS, EVENT_KEYS, METEOR_WARN, CTF_TIME, ZOMBIE_ROUND, HILL_MOVE,
   createGame,
 };
 

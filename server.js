@@ -70,18 +70,21 @@ function lobbyPayload(room) {
   const g = room.game;
   return {
     code: room.code, state: g.state, mapIdx: g.mapIdx, host: room.host, public: !!room.public,
-    mode: g.mode, target: g.target, timeLimit: g.timeLimit, teamWins: g.teamWins,
+    mode: g.mode, target: g.target, timeLimit: g.timeLimit, teamWins: g.teamWins, mapEvents: g.mapEvents,
     matchWinner: g.matchWinner, matchWinnerTeam: g.matchWinnerTeam,
     slots: slotsOf(room).map(s => {
       const st = g.stats[s.pid];
       return {
-        pid: s.pid, name: s.name, colorIdx: s.colorIdx, acc: s.acc, util: s.util, wins: s.wins || 0, team: s.team || 1,
+        pid: s.pid, name: s.name, colorIdx: s.colorIdx, acc: s.acc, util: s.util, wins: s.wins || 0, team: s.team || 1, lvl: s.lvl || 1, kfx: s.kfx || 'none',
         kills: st ? st.kills : 0, off: !!s.offlineAt, bot: !!s.bot, diff: s.diff,
-        st: st ? { shots: st.shots, hits: st.hits, dmg: Math.round(st.dmg), kills: st.kills, deaths: st.deaths, fav: PB.favGun(st) } : null,
+        st: st ? { shots: st.shots, hits: st.hits, dmg: Math.round(st.dmg), kills: st.kills, deaths: st.deaths, fav: PB.favGun(st),
+          pts: Math.floor(st.pts), caps: st.caps, infects: st.infects } : null,
       };
     }),
   };
 }
+
+const cleanLvl = v => (Number.isInteger(v) && v >= 1 && v <= 99 ? v : 1);
 
 // Put a newcomer on the smaller team.
 function pickTeam(room, except) {
@@ -113,6 +116,7 @@ function newSlot(room, socket, data) {
     pid: room.nextPid++, sid: socket.id, token: typeof data.token === 'string' ? data.token.slice(0, 40) : '',
     name: sanitizeName(data.name), colorIdx: freeColor(room, data.colorIdx),
     acc: PB.ACCESSORIES.includes(data.acc) ? data.acc : 'none',
+    lvl: cleanLvl(data.lvl), kfx: PB.KILL_FX[data.kfx] ? data.kfx : 'none',
     util: PB.UTIL_KEYS.includes(data.util) ? data.util : 'shield',
     wins: 0, queue: [], lastRecvSeq: 0, starve: 0, offlineAt: 0, buffering: true, target: BUF_START, calm: 0, lastEmote: 0,
   };
@@ -217,6 +221,11 @@ io.on('connection', socket => {
     c.slot.util = key;
     emitLobby(c.room);
   });
+  socket.on('pickAcc', name => {
+    const c = ctx(socket); if (!c || c.room.game.state !== 'MENU' || !PB.ACCESSORIES.includes(name)) return;
+    c.slot.acc = name;
+    emitLobby(c.room);
+  });
   socket.on('setAcc', dir => {
     const c = ctx(socket); if (!c || c.room.game.state !== 'MENU') return;
     const n = PB.ACCESSORIES.length;
@@ -236,9 +245,21 @@ io.on('connection', socket => {
   });
   socket.on('setTarget', dir => { // round wins (ffa/team) or minutes (dm)
     const c = ctx(socket); if (!c || !c.isHost || c.room.game.state !== 'MENU') return;
-    const g = c.room.game, list = g.mode === 'dm' ? PB.TIME_LIMITS : PB.TARGETS, cur = g.mode === 'dm' ? g.timeLimit : g.target;
+    const g = c.room.game, byTime = g.mode === 'dm' || g.mode === 'koth';
+    const list = byTime ? PB.TIME_LIMITS : PB.TARGETS, cur = byTime ? g.timeLimit : g.target;
     const i = Math.max(0, Math.min(list.length - 1, list.indexOf(cur) + (dir < 0 ? -1 : 1)));
-    if (g.mode === 'dm') g.timeLimit = list[i]; else g.target = list[i];
+    if (byTime) g.timeLimit = list[i]; else g.target = list[i];
+    emitLobby(c.room);
+  });
+  socket.on('setProfile', d => { // level + chosen K.O. effect (progression is kept on the player's device)
+    const c = ctx(socket); if (!c || !d) return;
+    c.slot.lvl = cleanLvl(d.lvl);
+    if (PB.KILL_FX[d.kfx]) c.slot.kfx = d.kfx;
+    emitLobby(c.room);
+  });
+  socket.on('setEvents', on => {
+    const c = ctx(socket); if (!c || !c.isHost || c.room.game.state !== 'MENU') return;
+    c.room.game.mapEvents = !!on;
     emitLobby(c.room);
   });
   socket.on('setPublic', on => {
@@ -268,7 +289,7 @@ io.on('connection', socket => {
     const used = new Set(slotsOf(room).map(s => s.name));
     const name = 'Bot ' + (BOTS.NAMES.find(n => !used.has('Bot ' + n)) || room.nextPid);
     const slot = {
-      pid: room.nextPid++, sid: null, token: '', bot: true, diff: 'normal', name, team: pickTeam(room),
+      pid: room.nextPid++, sid: null, token: '', bot: true, diff: 'normal', name, team: pickTeam(room), lvl: 1 + Math.floor(Math.random() * 15),
       colorIdx: freeColor(room, -1), acc: PB.ACCESSORIES[Math.floor(Math.random() * PB.ACCESSORIES.length)],
       util: PB.UTIL_KEYS[Math.floor(Math.random() * PB.UTIL_KEYS.length)],
       wins: 0, queue: [], lastRecvSeq: 0, starve: 0, offlineAt: 0,
@@ -306,7 +327,7 @@ io.on('connection', socket => {
     if (!c.isHost) return socket.emit('notice', 'Chỉ chủ phòng mới được bắt đầu.');
     const on = onlineSlots(c.room);
     if (on.length < MIN_PLAYERS) return socket.emit('notice', 'Cần ít nhất ' + MIN_PLAYERS + ' người để bắt đầu.');
-    if (c.room.game.mode === 'team') {
+    if (PB.MODES[c.room.game.mode].teams) {
       const t1 = on.filter(s => (s.team || 1) === 1).length;
       if (t1 === 0 || t1 === on.length) on.forEach((s, i) => { s.team = i % 2 ? 2 : 1; }); // one side empty: split evenly
     }
@@ -419,6 +440,9 @@ function broadcast(room) {
   io.to(room.code).emit('s', {
     k: g.tick, s: g.state, m: g.mapIdx, rn: g.roundNum, w: g.winner, wt: g.winnerTeam,
     mo: g.mode, tg: g.target, tl: Math.round(g.timeLeft * 10) / 10, tw: [g.teamWins[1], g.teamWins[2]], pk: g.pickups.map(PB.encPickup),
+    hl: PB.encHill(g.hill), fl: PB.encFlags(g.flags), ev: g.event ? [g.event.type, Math.round(g.event.t * 10) / 10] : 0,
+    mt: g.meteors.map(m => [Math.round(m.x), Math.round(m.y), Math.round(m.t * 100) / 100]),
+    pt: g.mode === 'koth' ? g.players.map(p => [p.id, Math.floor((g.stats[p.id] || {}).pts || 0)]) : 0, zz: g.zero == null ? -1 : g.zero,
     nx: g.state === 'ROUND_OVER' ? Math.max(0, AUTO_NEXT_MS - (Date.now() - room.roundOverAt)) / 1000
       : g.state === 'MATCH_OVER' ? Math.max(0, MATCH_OVER_AUTO_MS - (Date.now() - room.matchOverAt)) / 1000 : 0,
     sk: (g.state === 'ROUND_OVER' && Date.now() - room.roundOverAt >= SCOREBOARD_MIN_MS) ||

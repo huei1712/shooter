@@ -20,6 +20,15 @@ Mở `http://localhost:3000`, bấm **Tạo phòng**, gửi mã 4 ký tự (ho�
 | **Đấu đơn** | mỗi vòng người sống sót cuối cùng thắng; ai đạt 3 / 5 / 7 ★ trước là vô địch |
 | **Đấu đội** | Đỏ vs Xanh (2v2, 3v3, 4v4...), không bắn trúng đồng đội, đội còn người sống thắng vòng; đội nào đạt N vòng trước vô địch. Bấm nhãn ĐỎ/XANH ở danh sách người chơi để đổi đội |
 | **Deathmatch** | 1 trận tính giờ (2 / 3 / 5 phút), chết hồi sinh sau 2 giây (miễn sát thương 1.5 s), nhiều K.O. nhất khi hết giờ thắng |
+| **Vua ngọn đồi** | tính giờ, có hồi sinh. Một vùng ĐỒI phát sáng trên map, mỗi 25 s đổi chỗ. Đứng **một mình** trong đồi để ghi 1 điểm/giây (có người khác vào là "tranh chấp", không ai ghi). Nhiều điểm nhất khi hết giờ thắng |
+| **Cướp cờ** | Đỏ vs Xanh, 5 phút, hồi sinh sau 3 s ở phía nhà mình. Chạm cờ địch để cướp (người cầm cờ chạy chậm 15%), mang về chạm cờ nhà mình (cờ nhà phải đang ở nhà) để ghi 1 điểm. Người cầm bị hạ thì cờ rơi, đội chủ chạm để trả cờ về, 15 s không ai nhặt cũng tự về. Đủ 3 / 5 / 7 cờ hoặc hết giờ nhiều cờ hơn thì thắng |
+| **Zombie** | đầu vòng 1 người ngẫu nhiên thành zombie (thức dậy sau 3 s, nhanh hơn 10%, chịu sát thương ít hơn 20%, không có súng). Zombie chạm người là người đó thành zombie; zombie bị hạ thì 3 s sau sống lại. Người còn sống sau 90 s thì mỗi người sống sót +1 ★; cắn hết thì zombie đầu tiên và người cắn cuối cùng +1 ★. Ai đạt N ★ trước vô địch. Khiên (Shield) của người chặn được zombie |
+
+**Sự kiện bản đồ** (chủ phòng bật/tắt ở phòng chờ, mặc định bật): sau 30 s
+rồi cứ 40-55 s một lần sẽ có ngẫu nhiên:
+- **Mưa thiên thạch** – 7 giây thiên thạch rơi, vòng đỏ báo trước chỗ rơi 1.1 s, nổ 24 sát thương.
+- **Mất điện** – 12 giây cả map tối om, chỉ thấy quanh mình (chớp súng và vụ nổ vẫn loé sáng).
+- **Thả hàng tiếp tế** – thùng vàng rơi dù xuống chứa súng **Thunder** (tia sét xuyên người, 34 sát thương), chỉ có từ thùng này.
 
 Hết trận có **màn hình vô địch** kèm thống kê từng người: K.O., số lần chết,
 sát thương gây ra, độ chính xác, súng dùng nhiều nhất.
@@ -65,6 +74,28 @@ nên 1 người + 1 bot là chơi được. Bot giữ khoảng cách hợp với
 đi nhặt hòm súng, nhảy lên chỗ cao, tránh mép vực, né khi bị bắn, chỉ bóp cò khi
 nhìn thấy đối thủ (không bắn vào tường, bị tường che thì tìm đường vòng) và dùng kỹ
 năng.
+
+## Lên cấp & mở khoá
+
+Mỗi trận xong được XP: 40 + 12/K.O. + sát thương/25 + 10/vòng thắng + thưởng
+chế độ (giữ đồi, cướp cờ, cắn) + 60 nếu vô địch. Cấp hiện cạnh tên ở phòng chờ.
+- **Mở khoá theo cấp**: phụ kiện (Mũ chóp Lv2, Sừng quỷ Lv5, Tai thỏ Lv8,
+  Mohawk Lv11, Hào quang Lv15, Vương miện Lv18), 4 màu (Lv4/7/10/13), hiệu ứng
+  K.O. khi bạn hạ ai đó (Pháo giấy Lv3, Ngôi sao Lv6, Trái tim Lv9, Sấm sét
+  Lv12, Đầu lâu Lv16, Thiên hà Lv20) — người khác cũng thấy hiệu ứng của bạn.
+- **3 nhiệm vụ mỗi ngày** (VD: hạ 3 người bằng Shotgun, cướp 2 cờ, giữ đồi 60
+  giây...), xong được thưởng 100-180 XP.
+- Bấm ô **LV · HỒ SƠ · NHIỆM VỤ** ở phòng chờ (hoặc nút ★ ở màn hình vào) để
+  xem nhiệm vụ, chọn hiệu ứng K.O. và các mốc mở khoá. Tiến trình lưu trên máy
+  (trình duyệt) của bạn.
+
+## Chơi trên điện thoại
+
+Mở link bằng trình duyệt điện thoại, xoay ngang. Trong trận có điều khiển
+cảm ứng: **kéo ở nửa trái màn hình** để chạy, nút **BẮN** (giữ), **NHẢY**,
+**KỸ NĂNG** (chạm = dùng, giữ 2 s = nạp đạn), 💬 chat nhanh, ⛶ toàn màn hình.
+Phòng chờ bấm trực tiếp lên màn hình; chủ phòng có thêm nút "VÀO LUÔN" / "VỀ
+PHÒNG CHỜ" ở bảng điểm thay cho phím Enter / Esc.
 
 ## Xã hội
 
