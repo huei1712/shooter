@@ -12,7 +12,7 @@ const { W, H, TILE, COLS, ROWS, PW, PH, MAX_HP, STEP, GUNS, UTILS, UTIL_KEYS, TH
 const { clamp, rand, rng, tileAt, angLerp } = PBW;
 
 const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
+let ctx = canvas.getContext('2d'); // swapped briefly to draw character silhouettes off-screen
 let time = 0;
 
 // =====================================================================
@@ -613,25 +613,15 @@ function drawPlayer(p, idx, info, isMe) {
   const air = !p.onGround, moving = Math.abs(p.vx) > 30 && !air;
   const bob = air ? 0 : moving ? (Math.abs(Math.sin(p.runPhase)) > 0.7 ? 1 : 0) : (Math.sin(time * 3 + idx * 2) > 0.3 ? 1 : 0);
 
-  ctx.save();
-  ctx.translate(Math.round(p.x + PW / 2), Math.round(p.y + PH));
-  ctx.scale(p.facing * (1 + p.squash * 0.5), 1 - p.squash);
-  ctx.translate(-11, -40);
-  drawBody(info, bob, white, air, moving, p.vy, p.runPhase);
-  ctx.restore();
-
   const g = GUNS[p.gun], pv = pivot(p);
   pv.y += bob * 2;
   let a = p.aim;
   if (p.reload > 0) a = (p.facing > 0 ? 1.0 : Math.PI - 1.0) + Math.sin(time * 22) * 0.12;
-  ctx.save();
-  ctx.translate(pv.x, pv.y);
-  ctx.rotate(a);
-  if (Math.cos(a) < 0) ctx.scale(1, -1);
-  ctx.translate(-p.recoil * 4, 0);
-  drawGunShape(p.gun, p.mag > 0 && p.reload <= 0, p.spin);
-  ctx.fillStyle = white ? '#ffffff' : info.color; ctx.fillRect(5, 0, 4, 4);
-  ctx.restore();
+  const paint = () => paintCharacter(p, info, bob, white, air, moving, pv, a);
+  paint();
+  // outline: you (and your team) in green, the enemy team in red; cloaked enemies stay hidden
+  const hl = highlightFor(p, isMe);
+  if (hl && !(cloaked && !isMe)) drawOutline(p, paint, hl, cloaked ? 0.35 : 1);
 
   if (p.gun === 'sniper' && p.target != null && p.reload <= 0) {
     ctx.strokeStyle = 'rgba(255,60,60,0.35)'; ctx.lineWidth = 1;
@@ -724,6 +714,60 @@ function drawPlayer(p, idx, info, isMe) {
     ctx.stroke(); ctx.fill();
     txt('BẠN', hx, tip - 13, 16, '#ffffff');
   }
+}
+
+// Body + gun in world coordinates (shared by the normal draw and the outline pass).
+function paintCharacter(p, info, bob, white, air, moving, pv, a) {
+  ctx.save();
+  ctx.translate(Math.round(p.x + PW / 2), Math.round(p.y + PH));
+  ctx.scale(p.facing * (1 + p.squash * 0.5), 1 - p.squash);
+  ctx.translate(-11, -40);
+  drawBody(info, bob, white, air, moving, p.vy, p.runPhase);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(pv.x, pv.y);
+  ctx.rotate(a);
+  if (Math.cos(a) < 0) ctx.scale(1, -1);
+  ctx.translate(-p.recoil * 4, 0);
+  drawGunShape(p.gun, p.mag > 0 && p.reload <= 0, p.spin);
+  ctx.fillStyle = white ? '#ffffff' : info.color; ctx.fillRect(5, 0, 4, 4);
+  ctx.restore();
+}
+
+// ---- friend / foe outline ----
+const HL_ALLY = '#3dff7a', HL_ENEMY = '#ff3b3b';
+let hlMyTeam = 0; // set every frame from your own player (0 = free-for-all or spectating)
+function highlightFor(p, isMe) {
+  if (newest && newest.mode === 'team' && hlMyTeam) return p.team === hlMyTeam ? HL_ALLY : HL_ENEMY;
+  return isMe ? HL_ALLY : null;
+}
+const HL_W = 140, HL_H = 120, HL_FX = 70, HL_FY = 96; // off-screen box, feet at (HL_FX, HL_FY)
+const hlSil = mk(HL_W, HL_H), hlSilCtx = hlSil.getContext('2d');
+const hlOut = mk(HL_W, HL_H), hlOutCtx = hlOut.getContext('2d');
+function drawOutline(p, paint, color, alpha) {
+  const fx = Math.round(p.x + PW / 2), fy = Math.round(p.y + PH);
+  // 1) silhouette of the character, drawn by the same code as the real sprite
+  const main = ctx;
+  hlSilCtx.setTransform(1, 0, 0, 1, 0, 0); hlSilCtx.clearRect(0, 0, HL_W, HL_H);
+  hlSilCtx.translate(HL_FX - fx, HL_FY - fy);
+  ctx = hlSilCtx;
+  try { paint(); } finally { ctx = main; }
+  // 2) grow it by 2 px in every direction, colour it, cut the inside out
+  const o = hlOutCtx;
+  o.globalCompositeOperation = 'source-over'; o.clearRect(0, 0, HL_W, HL_H);
+  for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-2, -2], [2, -2], [-2, 2], [2, 2], [-1, -2], [1, 2]]) o.drawImage(hlSil, dx, dy);
+  o.globalCompositeOperation = 'source-in'; o.fillStyle = color; o.fillRect(0, 0, HL_W, HL_H);
+  o.globalCompositeOperation = 'destination-out'; o.drawImage(hlSil, 0, 0);
+  o.globalCompositeOperation = 'source-over';
+  // 3) soft glow + crisp outline on the main canvas
+  const x = fx - HL_FX, y = fy - HL_FY, pulse = 0.75 + 0.25 * Math.sin(time * 5);
+  ctx.save();
+  ctx.globalAlpha = alpha * pulse;
+  ctx.shadowColor = color; ctx.shadowBlur = 10;
+  ctx.drawImage(hlOut, x, y);
+  ctx.shadowBlur = 0; ctx.globalAlpha = alpha;
+  ctx.drawImage(hlOut, x, y);
+  ctx.restore();
 }
 
 // Speech bubble for a quick-chat emote (keys 1-4, plus 5-8 extras).
@@ -1914,6 +1958,7 @@ function renderGame(now) {
   if (!w) return;
   window.__w = w;
   const snap = newest, map = MAPS[snap.mapIdx];
+  { const meP = w.players.find(p => p.id === myPid); hlMyTeam = meP ? meP.team : 0; }
 
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
   ctx.save();

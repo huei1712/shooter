@@ -68,6 +68,9 @@ năng.
 
 ## Xã hội
 
+- **Viền nhận diện**: nhân vật của bạn có viền xanh lá phát sáng. Ở chế độ
+  Đấu đội, cả đội mình viền xanh lá, đội địch viền đỏ (địch đang tàng hình thì
+  không hiện viền).
 - **Chat nhanh**: trong trận bấm `1` GG! · `2` Haha · `3` Cẩn thận! · `4` Ez
   (thêm `5`-`8`: Xin lỗi, Cứu!, Đẹp!, 😡) — hiện bong bóng trên đầu nhân vật.
 - **Phòng công khai**: tick "Hiện trong danh sách phòng công khai" khi tạo
