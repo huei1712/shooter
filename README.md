@@ -128,7 +128,7 @@ bật/tắt âm thanh (hoặc 2 nút trên thanh trên cùng ở phòng chờ).
 - Mỗi người bấm **SẴN SÀNG** (hoặc `Enter`) ở phòng chờ; bấm lại để huỷ. Bot
   luôn sẵn sàng. Khi **tất cả** người chơi đã sẵn sàng (và có ít nhất 2 người
   tính cả bot) thì đếm ngược 2 giây rồi bắt đầu; ai huỷ, vào hoặc rời phòng
-  thì đếm ngược dừng lại.
+  thì đếm ngược dừng lại; chủ phòng đổi chế độ / số vòng / sự kiện thì đếm lại từ đầu.
 - Bắt đầu rồi mới **bình chọn map** (tối đa 15 giây, xong sớm nếu ai cũng đã
   chọn; đổi ý được đến lúc hết giờ). Sau đó vòng quay chọn map theo số phiếu:
   map nhiều phiếu dễ ra hơn (2 phiếu so với 1 phiếu = 67% / 33%), map ít phiếu
@@ -144,7 +144,8 @@ bật/tắt âm thanh (hoặc 2 nút trên thanh trên cùng ở phòng chờ).
 - Chủ phòng thoát → quyền chủ phòng tự chuyển cho người vào sớm nhất.
 - Rớt mạng / lỡ reload trang: vào lại trong 15 giây là lấy lại đúng nhân vật
   (kể cả giữa trận).
-- Ai vào giữa trận sẽ xem, và được vào từ vòng sau.
+- Ai vào giữa trận sẽ xem, và được vào từ vòng sau. Riêng Deathmatch, Vua ngọn
+  đồi và Cướp cờ (chỉ có 1 vòng dài) thì vào chơi luôn sau 1 giây.
 - Hết vòng: bảng điểm hiện ít nhất 3 giây, vòng sau tự bắt đầu sau 6 giây
   (chủ phòng bấm `Enter` để vào sớm hơn).
 

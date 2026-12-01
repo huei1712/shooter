@@ -70,7 +70,7 @@ function ensureHost(room) { // the host is always a human; bots never run the ro
 function lobbyPayload(room) {
   const g = room.game;
   return {
-    code: room.code, state: g.state, mapIdx: g.mapIdx, host: room.host, public: !!room.public,
+    code: room.code, state: g.state, mapIdx: g.mapIdx, host: room.host, public: !!room.public, matchId: g.matchId || 0,
     mode: g.mode, target: g.target, timeLimit: g.timeLimit, teamWins: g.teamWins, mapEvents: g.mapEvents,
     matchWinner: g.matchWinner, matchWinnerTeam: g.matchWinnerTeam,
     startIn: room.startAt ? Math.max(0, room.startAt - Date.now()) : 0,
@@ -199,6 +199,7 @@ function attach(socket, room, slot) {
   socket.data.pid = slot.pid;
   ensureHost(room);
   socket.emit('joined', { pid: slot.pid, code: room.code });
+  room.addLatePlayer(slot); // timed modes: join the running match right away
   emitLobby(room);
 }
 
@@ -309,6 +310,7 @@ io.on('connection', socket => {
   socket.on('setMode', key => {
     const c = ctx(socket); if (!c || !c.isHost || c.room.game.state !== 'MENU' || !PB.MODES[key]) return;
     c.room.game.mode = key;
+    c.room.startAt = 0; // settings changed: the ready countdown starts over
     emitLobby(c.room);
   });
   socket.on('setTarget', dir => { // round wins (ffa/team) or minutes (dm)
@@ -317,6 +319,7 @@ io.on('connection', socket => {
     const list = byTime ? PB.TIME_LIMITS : PB.TARGETS, cur = byTime ? g.timeLimit : g.target;
     const i = Math.max(0, Math.min(list.length - 1, list.indexOf(cur) + (dir < 0 ? -1 : 1)));
     if (byTime) g.timeLimit = list[i]; else g.target = list[i];
+    c.room.startAt = 0; // settings changed: the ready countdown starts over
     emitLobby(c.room);
   });
   socket.on('setProfile', d => { // level + chosen K.O. effect (progression is kept on the player's device)
@@ -328,6 +331,7 @@ io.on('connection', socket => {
   socket.on('setEvents', on => {
     const c = ctx(socket); if (!c || !c.isHost || c.room.game.state !== 'MENU') return;
     c.room.game.mapEvents = !!on;
+    c.room.startAt = 0; // settings changed: the ready countdown starts over
     emitLobby(c.room);
   });
   socket.on('setPublic', on => {

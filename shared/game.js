@@ -765,6 +765,7 @@ function createGame() {
 
   // list = the (online) slots that take part. The server sets game.mode / target / timeLimit first.
   function startMatch(list) {
+    game.matchId = (game.matchId || 0) + 1;
     game.map = MAPS[game.mapIdx];
     for (const s of list) s.wins = 0;
     game.roundNum = 0; game.teamWins = { 1: 0, 2: 0 }; game.stats = {};
@@ -852,6 +853,17 @@ function createGame() {
       }
       if (p.zombie) { p.armor = 0; p.gun = 'pistol'; }
     }
+  }
+
+  // Someone joined while a timed match (deathmatch / hill / flags) is running: there is no
+  // "next round" to wait for, so drop them in after a short respawn delay.
+  function addLatePlayer(slot) {
+    if (game.state !== 'PLAYING' || !MODES[game.mode].timed || game.players.some(p => p.id === slot.pid)) return false;
+    const p = makePlayer(slot, spawnPt(game.map.spawns[0]));
+    p.alive = false; p.hp = 0; p.respawnT = 1;
+    game.players.push(p);
+    statsOf(slot.pid);
+    return true;
   }
 
   // ---- zombie ----
@@ -1336,10 +1348,12 @@ function createGame() {
     updateBullets(dt);
     updateCrates(dt);
     updatePickups(dt);
-    updateEvents(dt);
-    if (game.mode === 'zombie') updateZombies();
-    if (game.mode === 'koth') updateHill(dt);
-    if (game.mode === 'ctf') updateFlags(dt);
+    if (game.state === 'PLAYING') { // the round's result is final once the scoreboard is up
+      updateEvents(dt);
+      if (game.mode === 'zombie') updateZombies();
+      if (game.mode === 'koth') updateHill(dt);
+      if (game.mode === 'ctf') updateFlags(dt);
+    }
     for (const p of game.players) {
       if (p.dmgAccT > 0) {
         p.dmgAccT -= dt;
@@ -1370,6 +1384,10 @@ function createGame() {
 
     if (game.state !== 'PLAYING' || game.roundStartCount <= 1) return;
     if (game.mode === 'zombie') {
+      if (game.players.length > 1 && !game.players.some(p => p.zombie)) { // the only zombie left the game
+        const alive = game.players.filter(p => p.alive);
+        if (alive.length) { const z = alive[Math.floor(Math.random() * alive.length)]; game.zero = z.id; turnZombie(z); z.frozen = ZOMBIE_WAKE; text(z.x + PW / 2, z.y - 30, 'ZOMBIE MỚI!', '#7dff5a', 18, -50, 1.2); }
+      }
       const humans = game.players.filter(p => p.alive && !p.zombie).length, anyHuman = game.players.some(p => !p.zombie);
       const timeUp = (game.timeLeft -= dt) <= 0;
       if (anyHuman && humans > 0 && !timeUp) { game.endTimer = 0; return; }
@@ -1402,7 +1420,7 @@ function createGame() {
     game.state = 'ROUND_OVER';
   }
 
-  return { game, update, startMatch, startRound, applyInput, matchDecided, endMatch, startEvent, grabItem };
+  return { game, update, startMatch, startRound, applyInput, matchDecided, endMatch, startEvent, grabItem, addLatePlayer };
 }
 
 const api = {

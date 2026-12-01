@@ -1143,6 +1143,14 @@ function rr(x, y, w, h, r) {
   ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
+// Shorten a label to fit maxW pixels at the given bold font size ("Nguyễn Văn A…").
+function fitText(str, maxW, size) {
+  ctx.font = `bold ${size}px "Courier New", monospace`;
+  if (ctx.measureText(str).width <= maxW) return str;
+  let t = str;
+  while (t.length > 1 && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1);
+  return t + '…';
+}
 function hexA(hex, a) { const c = hexArr(hex); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
 function panel(x, y, w, h, title, accent) {
   ctx.save();
@@ -1217,9 +1225,10 @@ function drawHudPanel(p, info, isMe, x, y, w) {
   rr(8, 8, 36, 46, 6); ctx.fillStyle = hexA(info.color, 0.12); ctx.fill();
   drawSprite(info, 26, 52, 1, p.id);
 
-  txt(info.name, 52, 19, 13, info.color, 'left');
+  const hudName = fitText(info.name, w - 52 - 150, 13);
+  txt(hudName, 52, 19, 13, info.color, 'left');
   ctx.font = 'bold 13px "Courier New", monospace';
-  let nx = 52 + ctx.measureText(info.name).width + 6;
+  let nx = 52 + ctx.measureText(hudName).width + 6;
   if (isMe) nx += pillText(nx, 18, 'BẠN', '#ffffff', '#0a0b12', 10) + 4;
   if (p.zombie) nx += pillText(nx, 18, '🧟', 'rgba(125,255,90,0.25)', '#9dff6a', 10) + 4;
   if (p.flag) nx += pillText(nx, 18, '⚑ CỜ', hexA(TEAMS[p.flag].color, 0.3), TEAMS[p.flag].color, 10) + 4;
@@ -1236,8 +1245,8 @@ function drawHudPanel(p, info, isMe, x, y, w) {
   bar(52, 26, bw, 9, 0, '#000');
   if (p.hpLag > 0) { rr(52, 26, Math.max(9, bw * p.hpLag / MAX_HP), 9, 4.5); ctx.fillStyle = '#ffffff'; ctx.fill(); }
   if (p.hp > 0) { rr(52, 26, Math.max(9, bw * p.hp / MAX_HP), 9, 4.5); ctx.fillStyle = info.color; ctx.fill(); }
-  if (p.armor > 0) { ctx.fillStyle = PICKUPS.armor.color; ctx.fillRect(52, 36, bw * p.armor / MAX_ARMOR, 2); }
-  txt(!p.alive && p.respawnT > 0 ? `HỒI ${p.respawnT.toFixed(1)}s` : p.alive ? `${Math.ceil(p.hp)}${p.armor > 0 ? '+' + Math.ceil(p.armor) : ''} HP` : 'DEAD', w - 10, 35, 12, !p.alive ? '#ff6060' : p.hp < 30 ? '#ff7070' : '#ffffff', 'right');
+  if (p.armor > 0) { rr(52, 36, Math.max(4, bw * p.armor / MAX_ARMOR), 3, 1.5); ctx.fillStyle = PICKUPS.armor.color; ctx.fill(); } // armor: blue strip under the HP bar
+  txt(!p.alive && p.respawnT > 0 ? `HỒI ${p.respawnT.toFixed(1)}s` : p.alive ? `${Math.ceil(p.hp)} HP` : 'DEAD', w - 10, 35, 12, !p.alive ? '#ff6060' : p.hp < 30 ? '#ff7070' : '#ffffff', 'right');
 
   if (p.zombie) txt('CẮN ĐỂ LÂY NHIỄM', 52, 53, 10, '#7dff5a', 'left');
   else drawAmmoIcon(g.ammo, 52, 39);
@@ -1787,9 +1796,10 @@ function renderLobby() {
       const sw2 = () => socket.emit('setTeam', { pid: s.pid, team: s.team === 1 ? 2 : 1 });
       uiButton(x + w - 160, y + 26, 58, 18, T.name + (can ? ' ⇄' : ''), { size: 10, fill: hexA(T.color, 0.22), stroke: hexA(T.color, 0.7), text: T.color, hover: T.color, hoverText: '#0a0b12' }, can ? sw2 : null);
     }
-    txt(info.name, x + 50, y + 21, 15, info.color, 'left');
+    const listName = fitText(info.name, 150, 15);
+    txt(listName, x + 50, y + 21, 15, info.color, 'left');
     ctx.font = 'bold 15px "Courier New", monospace';
-    let tx = x + 50 + ctx.measureText(info.name).width + 8;
+    let tx = x + 50 + ctx.measureText(listName).width + 8;
     tx += pillText(tx, y + 20, 'Lv' + (s.lvl || 1), 'rgba(255,216,74,0.18)', '#ffd84a', 9) + 4;
     if (s.pid === lobby.host) { drawCrown(tx, y + 9, 2); tx += 18; }
     if (isMe) tx += pillText(tx, y + 20, 'BẠN', '#ffffff', '#0a0b12', 10) + 4;
@@ -2324,7 +2334,7 @@ function sampleWorld(rt, now) {
 function drawGameNotices(snap) {
   if (!snap.players.some(p => p.id === myPid)) {
     rr(W / 2 - 250, hudBottom + 30, 500, 34, 17); ctx.fillStyle = 'rgba(8,10,18,0.8)'; ctx.fill();
-    txt('ĐANG XEM  ·  BẠN SẼ VÀO TỪ VÒNG SAU', W / 2, hudBottom + 53, 14, '#ffd84a');
+    txt(MODES[snap.mode].timed ? 'ĐANG VÀO TRẬN...' : 'ĐANG XEM  ·  BẠN SẼ VÀO TỪ VÒNG SAU', W / 2, hudBottom + 53, 14, '#ffd84a');
   }
   if (toastT > 0) {
     ctx.font = 'bold 13px "Courier New", monospace';
@@ -2535,6 +2545,9 @@ function awardMatch(d) {
   const me = d.slots.find(s => s.pid === myPid);
   if (!me || !me.st) return;
   matchAwarded = true;
+  const key = `${d.code}#${d.matchId}`; // a reload on the champion screen must not pay out twice
+  if (Progress.state.lastMatch === key) return;
+  Progress.state.lastMatch = key;
   const st = me.st, champ = d.matchWinnerTeam ? me.team === d.matchWinnerTeam : d.matchWinner === myPid;
   const items = [['Hoàn thành trận', 40], [`${st.kills} K.O.`, st.kills * 12], [`${st.dmg} sát thương`, Math.round(st.dmg / 25)]];
   if (me.wins) items.push([`${me.wins} vòng thắng`, me.wins * 10]);
