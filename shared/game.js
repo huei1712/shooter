@@ -53,7 +53,7 @@ const TARGETS = [3, 5, 7];        // round wins (ffa / team / zombie) or flag ca
 const TIME_LIMITS = [120, 180, 300]; // seconds (dm / koth)
 const CTF_TIME = 300, CTF_RESPAWN = 3, FLAG_RETURN = 15, CARRIER_MUL = 0.85;
 const HILL_MOVE = 25, HILL_W = 160, HILL_H = 96;
-const ZOMBIE_ROUND = 90, ZOMBIE_RESPAWN = 3, ZOMBIE_MUL = 1.1, ZOMBIE_ARMOR = 0.8, ZOMBIE_WAKE = 3;
+const ZOMBIE_ROUND = 30, ZOMBIE_RESPAWN = 3, ZOMBIE_MUL = 1.1, ZOMBIE_ARMOR = 0.8, ZOMBIE_WAKE = 3;
 // random map events (lobby toggle): meteor shower, blackout, supply drop with the Thunder gun
 const EVENTS = {
   meteor:   { name: 'MƯA THIÊN THẠCH!', color: '#ff8a3d', dur: 7 },

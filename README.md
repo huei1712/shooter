@@ -22,7 +22,7 @@ Mở `http://localhost:3000`, bấm **Tạo phòng**, gửi mã 4 ký tự (ho�
 | **Deathmatch** | 1 trận tính giờ (2 / 3 / 5 phút), chết hồi sinh sau 2 giây (miễn sát thương 1.5 s), nhiều K.O. nhất khi hết giờ thắng |
 | **Vua ngọn đồi** | tính giờ, có hồi sinh. Một vùng ĐỒI phát sáng trên map, mỗi 25 s đổi chỗ. Đứng **một mình** trong đồi để ghi 1 điểm/giây (có người khác vào là "tranh chấp", không ai ghi). Nhiều điểm nhất khi hết giờ thắng |
 | **Cướp cờ** | Đỏ vs Xanh, 5 phút, hồi sinh sau 3 s ở phía nhà mình. Chạm cờ địch để cướp (người cầm cờ chạy chậm 15%), mang về chạm cờ nhà mình (cờ nhà phải đang ở nhà) để ghi 1 điểm. Người cầm bị hạ thì cờ rơi, đội chủ chạm để trả cờ về, 15 s không ai nhặt cũng tự về. Đủ 3 / 5 / 7 cờ hoặc hết giờ nhiều cờ hơn thì thắng |
-| **Zombie** | đầu vòng 1 người ngẫu nhiên thành zombie (thức dậy sau 3 s, nhanh hơn 10%, chịu sát thương ít hơn 20%, không có súng). Zombie chạm người là người đó thành zombie; zombie bị hạ thì 3 s sau sống lại. Người còn sống sau 90 s thì mỗi người sống sót +1 ★; cắn hết thì zombie đầu tiên và người cắn cuối cùng +1 ★. Ai đạt N ★ trước vô địch. Khiên (Shield) của người chặn được zombie |
+| **Zombie** | đầu vòng 1 người ngẫu nhiên thành zombie (thức dậy sau 3 s, nhanh hơn 10%, chịu sát thương ít hơn 20%, không có súng). Zombie chạm người là người đó thành zombie; zombie bị hạ thì 3 s sau sống lại. Người còn sống sau 30 s thì mỗi người sống sót +1 ★; cắn hết thì zombie đầu tiên và người cắn cuối cùng +1 ★. Ai đạt N ★ trước vô địch. Khiên (Shield) của người chặn được zombie |
 
 **Sự kiện bản đồ** (chủ phòng bật/tắt ở phòng chờ, mặc định bật): sau 30 s
 rồi cứ 40-55 s một lần sẽ có ngẫu nhiên:
