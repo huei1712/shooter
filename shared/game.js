@@ -606,6 +606,43 @@ function playerStep(p, dt, env) {
   }
 }
 
+// ---- item pickup rules, shared so the client can predict its own grabs ----
+// kind: 'c' = gun crate, 'k' = health / armor / speed pickup. item: { x, y, gun | kind, t }
+const touchingItem = (p, x, y) => Math.abs(p.x + PW / 2 - x) < PW / 2 + 13 && Math.abs(p.y + PH / 2 - y) < PH / 2 + 13;
+function canGrab(p, kind, item) {
+  if (!p.alive || p.frozen > 0) return false;
+  if (kind === 'c') return !p.zombie && !(GUNS[item.gun].super && item.t < 1);
+  if (item.kind === 'health') return p.hp < MAX_HP;
+  if (item.kind === 'armor') return p.armor < MAX_ARMOR;
+  return true;
+}
+function grabEffect(p, kind, item) {
+  if (kind === 'c') {
+    const g = GUNS[item.gun];
+    p.gun = item.gun; p.mag = g.mag; p.reload = 0; p.cd = 0.1; p.burstLeft = 0; p.spin = 0;
+  } else {
+    const P = PICKUPS[item.kind];
+    if (item.kind === 'health') p.hp = Math.min(MAX_HP, p.hp + P.amount);
+    else if (item.kind === 'armor') p.armor = Math.min(MAX_ARMOR, p.armor + P.amount);
+    else p.speedT = P.dur;
+  }
+}
+// The pickup's visuals; pr:1 so the grabber's own client (which already showed them) skips them.
+function grabFx(emit, p, kind, item) {
+  if (!emit) return;
+  if (kind === 'c') {
+    const g = GUNS[item.gun];
+    emit('text', { pid: p.id, pr: 1, x: item.x, y: item.y - 24, s: g.name.toUpperCase(), color: g.color, size: 16, vy: -50, life: 1 });
+    emit('pickup', { pid: p.id, pr: 1, x: item.x, y: item.y, gun: item.gun });
+    emit('ring', { pid: p.id, pr: 1, x: item.x, y: item.y, r0: 6, r1: 36, color: g.color, life: 0.3 });
+  } else {
+    const P = PICKUPS[item.kind];
+    emit('text', { pid: p.id, pr: 1, x: item.x, y: item.y - 22, s: P.name, color: P.color, size: 15, vy: -50, life: 0.9 });
+    emit('ring', { pid: p.id, pr: 1, x: item.x, y: item.y, r0: 6, r1: 36, color: P.color, life: 0.3 });
+    emit('pk', { pid: p.id, pr: 1, x: item.x, y: item.y, kind: item.kind });
+  }
+}
+
 // Input bits sent by clients, one byte per 120 Hz step.
 const IN = { LEFT: 1, RIGHT: 2, SHOOT: 4, JUMP_HELD: 8, JUMP_PRESS: 16, UTIL_DOWN: 32, UTIL_UP: 64 };
 
@@ -720,7 +757,7 @@ function createGame() {
       util: slot.util, utilT: 0, utilCd: 0, utilHeld: false, utilHoldT: 0, holdDone: false,
       aim: 0, facing: 1, target: null,
       flash: 0, invuln: 0, squash: 0, runPhase: 0, recoil: 0, dustT: 0,
-      dmgAcc: 0, dmgAccT: 0, stepTick: 0,
+      dmgAcc: 0, dmgAccT: 0, stepTick: 0, autoGrab: !!slot.bot, // humans grab on their own client (see grabItem)
       input: { left: false, right: false, down: false, jumpHeld: false },
       seq: slot.lastRecvSeq || 0,
     };
@@ -1207,12 +1244,8 @@ function createGame() {
     for (const c of game.crates) {
       c.t += dt;
       for (const p of game.players) {
-        if (!p.alive || p.zombie || !touching(p, c.x, c.y) || (GUNS[c.gun].super && c.t < 1)) continue;
-        const g = GUNS[c.gun];
-        p.gun = c.gun; p.mag = g.mag; p.reload = 0; p.cd = 0.1; p.burstLeft = 0; p.spin = 0;
-        text(c.x, c.y - 24, g.name.toUpperCase(), g.color, 16, -50, 1);
-        emit('pickup', { x: c.x, y: c.y, pid: p.id, gun: c.gun });
-        ring(c.x, c.y, 6, 36, g.color, 0.3);
+        if (!p.autoGrab || !touching(p, c.x, c.y) || !canGrab(p, 'c', c)) continue;
+        grabEffect(p, 'c', c); grabFx(emit, p, 'c', c);
         c.dead = true;
         break;
       }
@@ -1235,14 +1268,8 @@ function createGame() {
     for (const k of game.pickups) {
       k.t += dt;
       for (const p of game.players) {
-        if (!p.alive || !touching(p, k.x, k.y)) continue;
-        const P = PICKUPS[k.kind];
-        if (k.kind === 'health') { if (p.hp >= MAX_HP) continue; p.hp = Math.min(MAX_HP, p.hp + P.amount); }
-        else if (k.kind === 'armor') { if (p.armor >= MAX_ARMOR) continue; p.armor = Math.min(MAX_ARMOR, p.armor + P.amount); }
-        else p.speedT = P.dur;
-        text(k.x, k.y - 22, P.name, P.color, 15, -50, 0.9);
-        ring(k.x, k.y, 6, 36, P.color, 0.3);
-        emit('pk', { x: k.x, y: k.y, pid: p.id, kind: k.kind });
+        if (!p.autoGrab || !touching(p, k.x, k.y) || !canGrab(p, 'k', k)) continue;
+        grabEffect(p, 'k', k); grabFx(emit, p, 'k', k);
         k.dead = true;
         break;
       }
@@ -1251,6 +1278,23 @@ function createGame() {
   }
 
   function applyInput(p, b) { applyInputBits(p, b, game.state, game.countdown, useUtility); }
+
+  // A client saw its player touch an item and grabbed it straight away; the request carries the
+  // input step it happened before, so the server applies it at that same step. First come, first
+  // served: the item must still be there and (give or take a little) within reach.
+  const GRAB_SLACK = 48;
+  function grabItem(p, req) {
+    if (game.state !== 'PLAYING' || game.countdown > 0) return false;
+    const list = req.k === 'c' ? game.crates : game.pickups, item = list.find(i => i.id === req.id && !i.dead);
+    if (!item || !canGrab(p, req.k, item)) return false;
+    if (Math.abs(p.x + PW / 2 - item.x) > PW / 2 + 13 + GRAB_SLACK || Math.abs(p.y + PH / 2 - item.y) > PH / 2 + 13 + GRAB_SLACK) return false;
+    grabEffect(p, req.k, item); grabFx(emit, p, req.k, item);
+    item.dead = true;
+    if (req.k === 'c') game.crates = game.crates.filter(c => !c.dead); else game.pickups = game.pickups.filter(k => !k.dead);
+    return true;
+  }
+  // take() yields plain input bytes, or { b, grabs } when grab requests ride on that step
+  const bitsOf = x => (typeof x === 'number' ? x : x.b);
 
   // Who has won the whole match (rounds modes)? Returns {pid} or {team} or null.
   function matchDecided(slots) {
@@ -1277,14 +1321,17 @@ function createGame() {
     game.shake = Math.max(0, game.shake - dt * 30);
     game.bannerT = Math.max(0, game.bannerT - dt);
     if (game.countdown > 0) {
-      for (const p of game.players) for (const b of take(p, true)) { applyInput(p, b); p.stepTick = game.tick; }
+      for (const p of game.players) for (const x of take(p, true)) { applyInput(p, bitsOf(x)); p.stepTick = game.tick; }
       const before = Math.ceil(game.countdown);
       game.countdown -= dt;
       if (game.countdown <= 0) { game.countdown = 0; game.bannerT = 0.9; }
       else if (Math.ceil(game.countdown) !== before) game.shake = Math.max(game.shake, 3);
       return;
     }
-    for (const p of game.players) for (const b of take(p, false)) { applyInput(p, b); updatePlayer(p, dt); }
+    for (const p of game.players) for (const x of take(p, false)) {
+      if (x.grabs) for (const g of x.grabs) grabItem(p, g);
+      applyInput(p, bitsOf(x)); updatePlayer(p, dt);
+    }
     updateShields(dt);
     updateBullets(dt);
     updateCrates(dt);
@@ -1355,7 +1402,7 @@ function createGame() {
     game.state = 'ROUND_OVER';
   }
 
-  return { game, update, startMatch, startRound, applyInput, matchDecided, endMatch, startEvent };
+  return { game, update, startMatch, startRound, applyInput, matchDecided, endMatch, startEvent, grabItem };
 }
 
 const api = {
@@ -1364,7 +1411,7 @@ const api = {
   MODES, MODE_KEYS, TARGETS, TIME_LIMITS, TEAMS, PICKUPS, PICKUP_KEYS, MAX_ARMOR,
   COUNTDOWN, TAP_MAX, RELOAD_HOLD, LOW_AMMO, JUMP_BUFFER,
   clamp, rand, rng, angLerp, tileAt, spawnPt, moverPos, favGun,
-  moveStep, playerStep, applyInputBits, fireCore, fireFx, pivot, tapUtility, isDashing, isCloaked,
+  moveStep, playerStep, applyInputBits, touchingItem, canGrab, grabEffect, grabFx, fireCore, fireFx, pivot, tapUtility, isDashing, isCloaked,
   encPlayer, decPlayer, encBullet, decBullet, encCrate, decCrate, encShield, decShield, encPickup, decPickup,
   encHill, decHill, encFlags, decFlags, KILL_FX, KILL_FX_KEYS, EVENTS, EVENT_KEYS, METEOR_WARN, CTF_TIME, ZOMBIE_ROUND, HILL_MOVE,
   createGame,

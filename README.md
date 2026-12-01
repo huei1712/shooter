@@ -165,6 +165,11 @@ bật/tắt âm thanh (hoặc 2 nút trên thanh trên cùng ở phòng chờ).
 - **Dự đoán phía client**: nhân vật của bạn (chạy, nhảy, ngắm, giật súng, nạp
   đạn) được tính ngay trên máy bạn bằng đúng code của server, nên bấm phím là
   chạy, không phải chờ server.
+- **Nhặt vật phẩm ngay trên máy bạn**: hòm súng, máu, giáp, tốc độ được nhặt
+  ngay khi màn hình của bạn thấy nhân vật chạm vào (súng đổi, thanh máu tăng,
+  vật phẩm biến mất tức thì, không chờ ping). Yêu cầu nhặt được gửi kèm số
+  thứ tự bước input nên server áp dụng đúng ở bước đó; ai nhặt trước thì được,
+  nếu người khác đã lấy mất thì máy bạn tự hoàn tác.
 - **Server chạy đúng từng phím một bước**: mỗi input là đúng một bước mô phỏng,
   server không tự đoán hay bỏ bước khi mạng chập chờn, nên vị trí trên server
   luôn khớp với máy bạn (không bị kéo giật lại).

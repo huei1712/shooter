@@ -406,6 +406,15 @@ io.on('connection', socket => {
   });
 
   // ---- input stream: [firstSeq, bits, bits, ...] one byte per 120 Hz client step ----
+  // The client grabbed an item on its own screen; apply it before input step `s` (see takeInputs).
+  socket.on('grab', d => {
+    const c = ctx(socket);
+    if (!c || !d || (d.k !== 'c' && d.k !== 'k') || !Number.isInteger(d.id) || !Number.isInteger(d.s)) return;
+    const g = c.slot.grabs || (c.slot.grabs = []);
+    if (g.length >= 8) g.shift();
+    g.push({ k: d.k, id: d.id, s: d.s });
+  });
+
   socket.on('in', arr => {
     const c = ctx(socket);
     if (!c || !Array.isArray(arr) || arr.length < 2 || arr.length > 64 || !Number.isInteger(arr[0])) return;
@@ -459,6 +468,14 @@ function removeSlot(room, pid) {
 // one simulation step, so the server matches the client's prediction), played out from a small
 // jitter buffer; two to catch up after a burst; none while (re)filling the buffer.
 const NONE = [], RELEASED = [0];
+// Grab requests due at (or before) input step `seq`, removed from the slot's list.
+function grabsUpTo(s, seq) {
+  if (!s.grabs || !s.grabs.length) return [];
+  const due = s.grabs.filter(g => g.s <= seq);
+  if (due.length) s.grabs = s.grabs.filter(g => g.s > seq);
+  return due;
+}
+
 function takeInputs(room, p, draining) {
   const s = room.slots[p.id];
   if (!s) return NONE;
@@ -466,11 +483,12 @@ function takeInputs(room, p, draining) {
   const q = s.queue;
   if (draining) { // countdown: consume everything, players don't move yet
     s.buffering = true;
+    if (s.grabs) s.grabs.length = 0; // nothing to grab before the fight starts
     if (!q.length) return NONE;
     p.seq = q[q.length - 1].s;
     return q.splice(0).map(i => i.b);
   }
-  while (q.length > MAX_BACKLOG) { const a = q.shift(); room.applyInput(p, a.b); p.seq = a.s; }
+  while (q.length > MAX_BACKLOG) { const a = q.shift(); for (const gr of grabsUpTo(s, a.s)) room.grabItem(p, gr); room.applyInput(p, a.b); p.seq = a.s; }
   if (s.buffering) {
     if (q.length >= s.target || (q.length && s.starve > STARVE_STEPS)) s.buffering = false;
     else return ++s.starve > STARVE_STEPS ? RELEASED : NONE;
@@ -489,7 +507,7 @@ function takeInputs(room, p, draining) {
   }
   const out = q.splice(0, n);
   p.seq = out[out.length - 1].s;
-  return out.map(i => i.b);
+  return out.map(i => { const gr = grabsUpTo(s, i.s); return gr.length ? { b: i.b, grabs: gr } : i.b; });
 }
 
 function broadcast(room) {

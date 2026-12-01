@@ -2005,6 +2005,7 @@ let pred = null, pending = [], seq = 0, corrX = 0, corrY = 0, stepAcc = 0;
 let prevPX = 0, prevPY = 0, renderAlpha = 1, outFirst = 0, outBits = [];
 
 function resetWorld() {
+  pendingGrabs = []; hiddenItems.clear();
   snaps = []; newest = null; evQueue = []; clockOffset = null;
   pred = null; pending = []; corrX = corrY = 0; particles = []; killFeed = []; outBits = [];
 }
@@ -2196,6 +2197,33 @@ const envLive = { map: null, players: null, emit: localEmit, onFall: () => false
   fire: (p, ang) => { localEmit(GUNS[p.gun].flame ? 'flame' : 'fire', PBW.fireFx(p, ang)); PBW.fireCore(p, ang); } };
 const envReplay = { map: null, players: null, emit: null, onFall: () => false, fire: PBW.fireCore, tick: 0 };
 const tapLive = p => PBW.tapUtility(p, localEmit), tapReplay = p => PBW.tapUtility(p, null);
+// ---- client-side item grabs ----
+// You pick an item up the moment *your* screen shows you touching it. The grab is tagged with the
+// input step it happens before; the server applies it at that same step (first come, first served)
+// and the exact own-player state confirms or undoes it. Until then it is replayed in reconcile().
+let pendingGrabs = [];          // { k, id, s, item }
+const hiddenItems = new Map();  // 'c12' / 'k3' -> hide until (ms), so a grabbed item vanishes at once
+function predictGrabs(snap) {
+  if (snap.state !== 'PLAYING' || snap.countdown > 0 || !pred || !pred.alive) return;
+  const age = Math.max(0, (performance.now() - snap.at) / 1000);
+  const tryGrab = (k, item) => {
+    const key = k + item.id;
+    if (hiddenItems.has(key) || !PBW.touchingItem(pred, item.x, item.y) || !PBW.canGrab(pred, k, item)) return;
+    const g = { k, id: item.id, s: seq + 1, item: Object.assign({}, item) };
+    PBW.grabEffect(pred, k, g.item);
+    PBW.grabFx(localEmit, pred, k, g.item);
+    pendingGrabs.push(g);
+    hiddenItems.set(key, performance.now() + 1500);
+    socket.emit('grab', { k, id: item.id, s: g.s });
+  };
+  for (const c of snap.crates) tryGrab('c', Object.assign({}, c, { t: c.t + age }));
+  for (const k of snap.pickups) tryGrab('k', k);
+}
+function pruneHidden(snap) {
+  const now = performance.now(), alive = new Set(snap.crates.map(c => 'c' + c.id).concat(snap.pickups.map(k => 'k' + k.id)));
+  for (const [key, until] of hiddenItems) if (!alive.has(key) || now > until) hiddenItems.delete(key);
+}
+
 // The server reports the tick of our last processed input; later inputs land one tick apart.
 let predBaseTick = 0, predBaseSeq = 0, predTick = 0;
 const tickForSeq = s => predBaseTick + (s - predBaseSeq);
@@ -2214,7 +2242,13 @@ function reconcile(s, me) {
   const hadPred = !!pred, oldX = hadPred ? pred.x : 0, oldY = hadPred ? pred.y : 0;
   pred = Object.assign({}, me, { input: { left: false, right: false, down: false, jumpHeld: false } });
   predBaseTick = me.stepTick; predBaseSeq = me.seq; predTick = me.stepTick;
-  for (const i of pending) { predictApply(pred, i.b, s, false, tickForSeq(i.s)); predTick = tickForSeq(i.s); }
+  pendingGrabs = pendingGrabs.filter(g => g.s > me.seq); // the server has ruled on the rest
+  let last = me.seq;
+  for (const i of pending) {
+    for (const g of pendingGrabs) if (g.s === i.s && PBW.canGrab(pred, g.k, g.item)) PBW.grabEffect(pred, g.k, g.item);
+    predictApply(pred, i.b, s, false, tickForSeq(i.s)); predTick = tickForSeq(i.s); last = i.s;
+  }
+  for (const g of pendingGrabs) if (g.s > last && PBW.canGrab(pred, g.k, g.item)) PBW.grabEffect(pred, g.k, g.item); // due before the next step
   if (hadPred) {
     // keep what's on screen where it was and ease any difference out over a few frames
     const dx = pred.x - oldX, dy = pred.y - oldY;
@@ -2281,7 +2315,9 @@ function sampleWorld(rt, now) {
   });
 
   if (ai > 3) snaps.splice(0, ai - 3);
-  return { players, bullets, shields, crates: a.crates, pickups: a.pickups, shake: a.shake + (b.shake - a.shake) * t,
+  pruneHidden(newest);
+  const shown = (k, it) => !hiddenItems.has(k + it.id);
+  return { players, bullets, shields, crates: a.crates.filter(c => shown('c', c)), pickups: a.pickups.filter(k => shown('k', k)), shake: a.shake + (b.shake - a.shake) * t,
     hill: b.hill || a.hill, flags: b.flags || a.flags, meteors: b.meteors, meteorsAt: b.at };
 }
 
@@ -2799,6 +2835,7 @@ function tick(now) {
       pending.push({ s: seq, b });
       prevPX = pred.x; prevPY = pred.y;
       predictApply(pred, b, newest, true, tickForSeq(seq));
+      predictGrabs(newest);
     }
     if (outBits.length >= 2 || (outBits.length && now - net.sendT > 20)) {
       socket.emit('in', [outFirst, ...outBits]);
