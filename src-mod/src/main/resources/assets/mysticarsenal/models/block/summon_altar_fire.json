@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "mysticarsenal:block/summon_altar_side",
+    "top": "mysticarsenal:block/summon_altar_top_fire",
+    "bottom": "mysticarsenal:block/summon_altar_side"
+  }
+}

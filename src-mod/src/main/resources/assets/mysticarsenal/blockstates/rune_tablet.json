@@ -1,0 +1,36 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "symbol": "0"
+      },
+      "apply": {
+        "model": "mysticarsenal:block/rune_tablet_0"
+      }
+    },
+    {
+      "when": {
+        "symbol": "1"
+      },
+      "apply": {
+        "model": "mysticarsenal:block/rune_tablet_1"
+      }
+    },
+    {
+      "when": {
+        "symbol": "2"
+      },
+      "apply": {
+        "model": "mysticarsenal:block/rune_tablet_2"
+      }
+    },
+    {
+      "when": {
+        "symbol": "3"
+      },
+      "apply": {
+        "model": "mysticarsenal:block/rune_tablet_3"
+      }
+    }
+  ]
+}

@@ -29,13 +29,35 @@ public class MysticArsenal {
                 out.accept(ModItems.VOID_BLADE.get());
                 out.accept(ModItems.STARFALL_SCEPTER.get());
                 out.accept(ModItems.DRAGON_FANG.get());
+                out.accept(ModItems.INFERNO_GREATSWORD.get());
+                out.accept(ModItems.TIDEFROST_BOW.get());
+                out.accept(ModItems.GAIA_STAFF.get());
+                out.accept(ModItems.INFERNO_CORE.get());
+                out.accept(ModItems.FROST_CORE.get());
+                out.accept(ModItems.VERDANT_CORE.get());
+                out.accept(ModItems.SHRINE_COMPASS.get());
+                for (var a : java.util.List.of(ModItems.INFERNO_HELMET, ModItems.INFERNO_CHESTPLATE, ModItems.INFERNO_LEGGINGS, ModItems.INFERNO_BOOTS,
+                        ModItems.FROST_HELMET, ModItems.FROST_CHESTPLATE, ModItems.FROST_LEGGINGS, ModItems.FROST_BOOTS,
+                        ModItems.VERDANT_HELMET, ModItems.VERDANT_CHESTPLATE, ModItems.VERDANT_LEGGINGS, ModItems.VERDANT_BOOTS)) {
+                    out.accept(a.get());
+                }
             })
             .build());
+
+    private void attributes(net.minecraftforge.event.entity.EntityAttributeCreationEvent event) {
+        event.put(ModEntities.FIRE_BOSS.get(), com.mysticarsenal.boss.FireBoss.createAttributes().build());
+        event.put(ModEntities.ICE_BOSS.get(), com.mysticarsenal.boss.IceBoss.createAttributes().build());
+        event.put(ModEntities.NATURE_BOSS.get(), com.mysticarsenal.boss.NatureBoss.createAttributes().build());
+    }
 
     @SuppressWarnings("removal")
     public MysticArsenal() {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
+        ModBlocks.BLOCKS.register(modBus);
         ModItems.ITEMS.register(modBus);
+        com.mysticarsenal.world.ModStructures.TYPES.register(modBus);
+        com.mysticarsenal.world.ModStructures.PIECES.register(modBus);
+        modBus.addListener(this::attributes);
         ModEntities.ENTITIES.register(modBus);
         TABS.register(modBus);
     }

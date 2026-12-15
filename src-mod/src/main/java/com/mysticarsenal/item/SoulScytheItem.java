@@ -1,5 +1,7 @@
 package com.mysticarsenal.item;
 
+import com.mysticarsenal.awaken.Awakening;
+import com.mysticarsenal.awaken.MysticWeapon;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
@@ -26,7 +28,7 @@ import java.util.List;
  * Luoi Hai Linh Hon: moi con quai bi giet bang luoi hai cho 1 linh hon (toi da 10).
  * Chuot phai de tha linh hon: chung tu bay di san quai gan nhat.
  */
-public class SoulScytheItem extends SwordItem {
+public class SoulScytheItem extends SwordItem implements MysticWeapon {
     public static final int MAX_SOULS = 20;
     private static final String TAG = "Souls";
 
@@ -66,7 +68,7 @@ public class SoulScytheItem extends SwordItem {
                 level.addFreshEntity(wisp);
             }
             setSouls(stack, 0);
-            player.getCooldowns().addCooldown(this, 30);
+            player.getCooldowns().addCooldown(this, Awakening.cd(stack, 30));
             level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.SOUL_ESCAPE, SoundSource.PLAYERS, 2.0F, 0.8F);
             level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.WITHER_SHOOT, SoundSource.PLAYERS, 0.4F, 1.6F);
         }
@@ -84,5 +86,10 @@ public class SoulScytheItem extends SwordItem {
         tooltip.add(Component.translatable("item.mysticarsenal.soul_scythe.souls", getSouls(stack), MAX_SOULS).withStyle(ChatFormatting.AQUA));
         tooltip.add(Component.translatable("item.mysticarsenal.soul_scythe.desc1").withStyle(ChatFormatting.DARK_AQUA));
         tooltip.add(Component.translatable("item.mysticarsenal.soul_scythe.desc2").withStyle(ChatFormatting.GRAY));
+    }
+
+    @Override
+    public boolean isFoil(ItemStack stack) {
+        return Awakening.isAwakened(stack) || super.isFoil(stack);
     }
 }

@@ -1,5 +1,7 @@
 package com.mysticarsenal.item;
 
+import com.mysticarsenal.awaken.Awakening;
+import com.mysticarsenal.awaken.MysticWeapon;
 import com.google.common.collect.ImmutableMultimap;
 import com.google.common.collect.Multimap;
 import com.mysticarsenal.entity.MeteorEntity;
@@ -25,7 +27,7 @@ import javax.annotation.Nullable;
 import java.util.List;
 
 /** Quyen Truong Sao Bang: chuot phai goi mua thien thach xuong cho dang nham. */
-public class StarfallScepterItem extends Item {
+public class StarfallScepterItem extends Item implements MysticWeapon {
     public static final int METEORS = 12;
     public static final int COOLDOWN = 160;
     private final Multimap<Attribute, AttributeModifier> modifiers;
@@ -65,7 +67,7 @@ public class StarfallScepterItem extends Item {
             level.playSound(null, target.x, target.y, target.z, SoundEvents.ENDER_DRAGON_GROWL, SoundSource.PLAYERS, 0.6F, 1.6F);
             stack.hurtAndBreak(4, player, p -> p.broadcastBreakEvent(hand));
         }
-        player.getCooldowns().addCooldown(this, COOLDOWN);
+        player.getCooldowns().addCooldown(this, Awakening.cd(stack, COOLDOWN));
         player.swing(hand);
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
     }
@@ -74,5 +76,10 @@ public class StarfallScepterItem extends Item {
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("item.mysticarsenal.starfall_scepter.desc1").withStyle(ChatFormatting.GOLD));
         tooltip.add(Component.translatable("item.mysticarsenal.starfall_scepter.desc2").withStyle(ChatFormatting.GRAY));
+    }
+
+    @Override
+    public boolean isFoil(ItemStack stack) {
+        return Awakening.isAwakened(stack) || super.isFoil(stack);
     }
 }

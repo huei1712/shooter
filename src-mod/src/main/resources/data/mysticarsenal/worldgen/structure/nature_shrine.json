@@ -1,0 +1,8 @@
+{
+  "type": "mysticarsenal:shrine",
+  "element": "nature",
+  "biomes": "#mysticarsenal:has_nature_shrine",
+  "spawn_overrides": {},
+  "step": "surface_structures",
+  "terrain_adaptation": "beard_thin"
+}

@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "item": "minecraft:netherite_leggings"
+    },
+    {
+      "item": "mysticarsenal:verdant_core"
+    }
+  ],
+  "result": {
+    "item": "mysticarsenal:verdant_leggings"
+  }
+}

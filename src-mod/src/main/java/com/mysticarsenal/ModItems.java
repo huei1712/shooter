@@ -1,5 +1,12 @@
 package com.mysticarsenal;
 
+import com.mysticarsenal.armor.ElementArmorItem;
+import com.mysticarsenal.armor.ModArmorMaterials;
+import com.mysticarsenal.item.GaiaStaffItem;
+import com.mysticarsenal.item.InfernoGreatswordItem;
+import com.mysticarsenal.item.ShrineCompassItem;
+import com.mysticarsenal.item.TidefrostBowItem;
+import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.Tiers;
@@ -50,6 +57,50 @@ public final class ModItems {
     public static final RegistryObject<Item> DRAGON_FANG = ITEMS.register("dragon_fang",
             () -> new DragonFangItem(Tiers.NETHERITE, 8, -2.0F,
                     new Item.Properties().durability(3000).fireResistant().rarity(Rarity.EPIC)));
+
+    // ---- Vu khi boss
+    public static final RegistryObject<Item> INFERNO_GREATSWORD = ITEMS.register("inferno_greatsword",
+            () -> new InfernoGreatswordItem(Tiers.NETHERITE, 12, -2.8F,
+                    new Item.Properties().durability(4000).fireResistant().rarity(Rarity.EPIC)));
+    public static final RegistryObject<Item> TIDEFROST_BOW = ITEMS.register("tidefrost_bow",
+            () -> new TidefrostBowItem(new Item.Properties().durability(3000).fireResistant().rarity(Rarity.EPIC)));
+    public static final RegistryObject<Item> GAIA_STAFF = ITEMS.register("gaia_staff",
+            () -> new GaiaStaffItem(new Item.Properties().durability(3500).fireResistant().rarity(Rarity.EPIC)));
+
+    // ---- Loi nguyen to (roi tu boss) va la ban
+    public static final RegistryObject<Item> INFERNO_CORE = ITEMS.register("inferno_core", ModItems::core);
+    public static final RegistryObject<Item> FROST_CORE = ITEMS.register("frost_core", ModItems::core);
+    public static final RegistryObject<Item> VERDANT_CORE = ITEMS.register("verdant_core", ModItems::core);
+    public static final RegistryObject<Item> SHRINE_COMPASS = ITEMS.register("shrine_compass",
+            () -> new ShrineCompassItem(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
+
+    // ---- Giap nguyen to
+    public static final RegistryObject<Item> INFERNO_HELMET = armor("inferno_helmet", ModArmorMaterials.INFERNO, ArmorItem.Type.HELMET, Element.FIRE);
+    public static final RegistryObject<Item> INFERNO_CHESTPLATE = armor("inferno_chestplate", ModArmorMaterials.INFERNO, ArmorItem.Type.CHESTPLATE, Element.FIRE);
+    public static final RegistryObject<Item> INFERNO_LEGGINGS = armor("inferno_leggings", ModArmorMaterials.INFERNO, ArmorItem.Type.LEGGINGS, Element.FIRE);
+    public static final RegistryObject<Item> INFERNO_BOOTS = armor("inferno_boots", ModArmorMaterials.INFERNO, ArmorItem.Type.BOOTS, Element.FIRE);
+    public static final RegistryObject<Item> FROST_HELMET = armor("frost_helmet", ModArmorMaterials.FROST, ArmorItem.Type.HELMET, Element.FROST);
+    public static final RegistryObject<Item> FROST_CHESTPLATE = armor("frost_chestplate", ModArmorMaterials.FROST, ArmorItem.Type.CHESTPLATE, Element.FROST);
+    public static final RegistryObject<Item> FROST_LEGGINGS = armor("frost_leggings", ModArmorMaterials.FROST, ArmorItem.Type.LEGGINGS, Element.FROST);
+    public static final RegistryObject<Item> FROST_BOOTS = armor("frost_boots", ModArmorMaterials.FROST, ArmorItem.Type.BOOTS, Element.FROST);
+    public static final RegistryObject<Item> VERDANT_HELMET = armor("verdant_helmet", ModArmorMaterials.VERDANT, ArmorItem.Type.HELMET, Element.NATURE);
+    public static final RegistryObject<Item> VERDANT_CHESTPLATE = armor("verdant_chestplate", ModArmorMaterials.VERDANT, ArmorItem.Type.CHESTPLATE, Element.NATURE);
+    public static final RegistryObject<Item> VERDANT_LEGGINGS = armor("verdant_leggings", ModArmorMaterials.VERDANT, ArmorItem.Type.LEGGINGS, Element.NATURE);
+    public static final RegistryObject<Item> VERDANT_BOOTS = armor("verdant_boots", ModArmorMaterials.VERDANT, ArmorItem.Type.BOOTS, Element.NATURE);
+
+    private static Item core() {
+        return new Item(new Item.Properties().rarity(Rarity.EPIC).fireResistant()) {
+            @Override
+            public boolean isFoil(net.minecraft.world.item.ItemStack stack) {
+                return true;
+            }
+        };
+    }
+
+    private static RegistryObject<Item> armor(String name, ModArmorMaterials mat, ArmorItem.Type type, Element element) {
+        return ITEMS.register(name, () -> new ElementArmorItem(mat, type, element,
+                new Item.Properties().fireResistant().rarity(Rarity.EPIC)));
+    }
 
     private ModItems() {}
 }

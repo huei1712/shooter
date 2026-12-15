@@ -1,0 +1,8 @@
+{
+  "type": "mysticarsenal:shrine",
+  "element": "fire",
+  "biomes": "#mysticarsenal:has_fire_shrine",
+  "spawn_overrides": {},
+  "step": "surface_structures",
+  "terrain_adaptation": "none"
+}

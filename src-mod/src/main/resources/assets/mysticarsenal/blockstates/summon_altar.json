@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "element=fire,used=false": {
+      "model": "mysticarsenal:block/summon_altar_fire"
+    },
+    "element=fire,used=true": {
+      "model": "mysticarsenal:block/summon_altar_used"
+    },
+    "element=frost,used=false": {
+      "model": "mysticarsenal:block/summon_altar_frost"
+    },
+    "element=frost,used=true": {
+      "model": "mysticarsenal:block/summon_altar_used"
+    },
+    "element=nature,used=false": {
+      "model": "mysticarsenal:block/summon_altar_nature"
+    },
+    "element=nature,used=true": {
+      "model": "mysticarsenal:block/summon_altar_used"
+    }
+  }
+}

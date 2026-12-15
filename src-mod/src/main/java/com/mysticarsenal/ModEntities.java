@@ -5,7 +5,11 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
+import com.mysticarsenal.boss.FireBoss;
+import com.mysticarsenal.boss.IceBoss;
+import com.mysticarsenal.boss.NatureBoss;
 import com.mysticarsenal.entity.BlackHoleEntity;
+import com.mysticarsenal.entity.IceArrowEntity;
 import com.mysticarsenal.entity.ChronoArrowEntity;
 import com.mysticarsenal.entity.MeteorEntity;
 import com.mysticarsenal.entity.PhantomEchoEntity;
@@ -44,6 +48,22 @@ public final class ModEntities {
             () -> EntityType.Builder.<MeteorEntity>of(MeteorEntity::new, MobCategory.MISC)
                     .sized(0.9F, 0.9F).clientTrackingRange(10).updateInterval(1).noSave().fireImmune()
                     .build("meteor"));
+
+    public static final RegistryObject<EntityType<IceArrowEntity>> ICE_ARROW = ENTITIES.register("ice_arrow",
+            () -> EntityType.Builder.<IceArrowEntity>of(IceArrowEntity::new, MobCategory.MISC)
+                    .sized(0.5F, 0.5F).clientTrackingRange(6).updateInterval(1).build("ice_arrow"));
+
+    public static final RegistryObject<EntityType<FireBoss>> FIRE_BOSS = ENTITIES.register("fire_boss",
+            () -> EntityType.Builder.<FireBoss>of(FireBoss::new, MobCategory.MONSTER)
+                    .sized(1.3F, 3.6F).fireImmune().clientTrackingRange(12).build("fire_boss"));
+
+    public static final RegistryObject<EntityType<IceBoss>> ICE_BOSS = ENTITIES.register("ice_boss",
+            () -> EntityType.Builder.<IceBoss>of(IceBoss::new, MobCategory.MONSTER)
+                    .sized(1.3F, 4.2F).immuneTo(net.minecraft.world.level.block.Blocks.POWDER_SNOW).clientTrackingRange(12).build("ice_boss"));
+
+    public static final RegistryObject<EntityType<NatureBoss>> NATURE_BOSS = ENTITIES.register("nature_boss",
+            () -> EntityType.Builder.<NatureBoss>of(NatureBoss::new, MobCategory.MONSTER)
+                    .sized(2.0F, 3.8F).clientTrackingRange(12).build("nature_boss"));
 
     private ModEntities() {}
 }

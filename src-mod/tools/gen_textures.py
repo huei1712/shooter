@@ -160,14 +160,19 @@ def bezier(a, b, ctrl, f):
             (1 - f) ** 2 * a[1] + 2 * (1 - f) * f * ctrl[1] + f * f * b[1])
 
 
-def chrono_bow(stage):
+CHRONO_PAL = dict(name='chrono_bow', out=(40, 22, 10), tip=(140, 245, 255), hi=(255, 226, 120), mid=(224, 168, 52), lo=(150, 92, 30),
+                  vein=(120, 230, 255), string=(150, 245, 255), atip=(170, 255, 255), anock=(235, 250, 255), ashaft=(210, 170, 80),
+                  afeather=(120, 210, 240), ahead=(90, 200, 230), clock=True, gem=(180, 255, 255), ring=(255, 214, 90), ring2=(190, 130, 40), ringin=(40, 120, 150))
+
+
+def chrono_bow(stage, pal=CHRONO_PAL):
     """stage: -1 = dung yen, 0..2 = dang keo."""
     c = Canvas(32)
     k = stage + 1
     A = (28.5 - 0.5 * k, 3.0 + 1.0 * k)   # dau tren
     B = (3.0 + 1.0 * k, 28.5 - 0.5 * k)   # dau duoi
     C = (4.0 + 0.3 * k, 4.0 + 0.3 * k)    # diem dieu khien (phinh ve tren-trai)
-    OUT = (40, 22, 10)
+    OUT = pal['out']
 
     # Day cung
     if stage < 0:
@@ -203,21 +208,21 @@ def chrono_bow(stage):
                 side = (p[0] - q[0]) + (p[1] - q[1])
                 tipness = min(bf, 1 - bf)
                 if tipness < 0.06:
-                    c.set(x, y, (140, 245, 255), glow=True)  # dau pha le
+                    c.set(x, y, pal['tip'], glow=True)  # dau pha le
                 elif side < -0.6:
-                    c.set(x, y, (255, 226, 120))
+                    c.set(x, y, pal['hi'])
                 elif side < 0.3:
-                    c.set(x, y, (224, 168, 52))
+                    c.set(x, y, pal['mid'])
                 else:
-                    c.set(x, y, (150, 92, 30))
+                    c.set(x, y, pal['lo'])
                 # vach khac tren than
                 if 0.12 < bf < 0.88 and abs((bf * 40) % 4 - 2) < 0.25 and side < 0.3:
-                    c.set(x, y, (120, 230, 255), glow=True)
+                    c.set(x, y, pal['vein'], glow=True)
 
     # Day cung ve sau than (khong de len than)
     for (x, y) in string_px:
         if (x, y) not in c.px:
-            c.set(x, y, (150, 245, 255), glow=True)
+            c.set(x, y, pal['string'], glow=True)
 
     # Mui ten khi keo
     if stage >= 0:
@@ -230,17 +235,17 @@ def chrono_bow(stage):
                 dd, f = seg_dist(*p, *tip, *nock)
                 if dd <= 0.55 and (x, y) not in string_px:
                     if f < 0.14:
-                        c.set(x, y, (170, 255, 255), glow=True)
+                        c.set(x, y, pal['atip'], glow=True)
                     elif f > 0.86:
-                        c.set(x, y, (235, 250, 255))
+                        c.set(x, y, pal['anock'])
                     else:
-                        c.set(x, y, (210, 170, 80))
+                        c.set(x, y, pal['ashaft'])
                 # long vu
                 if f > 0.8 and 0.55 < dd <= 1.5:
-                    c.set(x, y, (120, 210, 240))
+                    c.set(x, y, pal['afeather'])
                 # dau mui ten rong hon
                 if f < 0.07 and 0.55 < dd <= 1.3:
-                    c.set(x, y, (90, 200, 230), glow=True)
+                    c.set(x, y, pal['ahead'], glow=True)
 
     # Mat dong ho o tay cam
     gx, gy = grip[0] + 0.6, grip[1] + 0.6
@@ -251,19 +256,20 @@ def chrono_bow(stage):
                 ang = math.atan2(y + 0.5 - gy, x + 0.5 - gx)
                 if r > 2.4:
                     tooth = (math.degrees(ang) % 45) < 22
-                    c.set(x, y, (255, 214, 90) if tooth else (190, 130, 40))
+                    c.set(x, y, pal['ring'] if tooth else pal['ring2'])
                 elif r > 1.6:
-                    c.set(x, y, (40, 120, 150))
+                    c.set(x, y, pal['ringin'])
                 else:
-                    c.set(x, y, (180, 255, 255), glow=True)
+                    c.set(x, y, pal['gem'], glow=True)
     # kim dong ho
-    c.set(int(gx), int(gy) - 1, (30, 40, 70))
-    c.set(int(gx), int(gy), (30, 40, 70))
-    c.set(int(gx) + 1, int(gy), (30, 40, 70))
+    if pal['clock']:
+        c.set(int(gx), int(gy) - 1, (30, 40, 70))
+        c.set(int(gx), int(gy), (30, 40, 70))
+        c.set(int(gx) + 1, int(gy), (30, 40, 70))
 
     c.outline(OUT)
     # day cung khong can vien qua day: xoa vien bao quanh day
-    name = 'chrono_bow' if stage < 0 else f'chrono_bow_pulling_{stage}'
+    name = pal['name'] if stage < 0 else f"{pal['name']}_pulling_{stage}"
     c.image().save(os.path.join(ITEM, name + '.png'))
     c.image(glow_only=True).save(os.path.join(ITEM, name + '_glow.png'))
 

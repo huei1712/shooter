@@ -1,0 +1,8 @@
+{
+  "type": "mysticarsenal:shrine",
+  "element": "frost",
+  "biomes": "#mysticarsenal:has_frost_shrine",
+  "spawn_overrides": {},
+  "step": "surface_structures",
+  "terrain_adaptation": "beard_thin"
+}

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "mysticarsenal:block/rune_pedestal_side",
+    "top": "mysticarsenal:block/rune_pedestal_top_1",
+    "bottom": "mysticarsenal:block/rune_pedestal_side"
+  }
+}

@@ -1,5 +1,7 @@
 package com.mysticarsenal.item;
 
+import com.mysticarsenal.awaken.Awakening;
+import com.mysticarsenal.awaken.MysticWeapon;
 import com.google.common.collect.ImmutableMultimap;
 import com.google.common.collect.Multimap;
 import net.minecraft.ChatFormatting;
@@ -32,7 +34,7 @@ import java.util.List;
  * Giao Sam Set: giu chuot phai roi tha de nem. Trung muc tieu thi goi set, set lan sang quai gan do
  * (3 con, troi mua thi 6). Giao tu bay ve tay nguoi nem.
  */
-public class ThunderSpearItem extends Item {
+public class ThunderSpearItem extends Item implements MysticWeapon {
     public static final int MIN_CHARGE = 10;
     private final Multimap<Attribute, AttributeModifier> modifiers;
 
@@ -125,5 +127,10 @@ public class ThunderSpearItem extends Item {
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("item.mysticarsenal.thunder_spear.desc1").withStyle(ChatFormatting.YELLOW));
         tooltip.add(Component.translatable("item.mysticarsenal.thunder_spear.desc2").withStyle(ChatFormatting.GRAY));
+    }
+
+    @Override
+    public boolean isFoil(ItemStack stack) {
+        return Awakening.isAwakened(stack) || super.isFoil(stack);
     }
 }

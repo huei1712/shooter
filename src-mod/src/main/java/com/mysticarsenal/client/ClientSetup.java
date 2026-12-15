@@ -25,6 +25,10 @@ public final class ClientSetup {
         event.registerEntityRenderer(ModEntities.THUNDER_SPEAR.get(), ThunderSpearRenderer::new);
         event.registerEntityRenderer(ModEntities.SOUL_WISP.get(), NoopRenderer::new);
         event.registerEntityRenderer(ModEntities.BLACK_HOLE.get(), BlackHoleRenderer::new);
+        event.registerEntityRenderer(ModEntities.ICE_ARROW.get(), IceArrowRenderer::new);
+        event.registerEntityRenderer(ModEntities.FIRE_BOSS.get(), BossRenderers.Fire::new);
+        event.registerEntityRenderer(ModEntities.ICE_BOSS.get(), BossRenderers.Ice::new);
+        event.registerEntityRenderer(ModEntities.NATURE_BOSS.get(), BossRenderers.Nature::new);
         event.registerEntityRenderer(ModEntities.METEOR.get(), ctx -> new ThrownItemRenderer<>(ctx, 2.6F, true));
     }
 
@@ -38,6 +42,12 @@ public final class ClientSetup {
             ItemProperties.register(ModItems.CHRONO_BOW.get(), new ResourceLocation("pulling"),
                     (stack, level, entity, seed) -> entity != null && entity.isUsingItem() && entity.getUseItem() == stack ? 1.0F : 0.0F);
             ItemProperties.register(ModItems.GRAVITY_HAMMER.get(), new ResourceLocation(MysticArsenal.MODID, "charging"),
+                    (stack, level, entity, seed) -> entity != null && entity.isUsingItem() && entity.getUseItem() == stack ? 1.0F : 0.0F);
+            ItemProperties.register(ModItems.TIDEFROST_BOW.get(), new ResourceLocation("pull"), (stack, level, entity, seed) -> {
+                if (entity == null || entity.getUseItem() != stack) return 0.0F;
+                return (stack.getUseDuration() - entity.getUseItemRemainingTicks()) / 20.0F;
+            });
+            ItemProperties.register(ModItems.TIDEFROST_BOW.get(), new ResourceLocation("pulling"),
                     (stack, level, entity, seed) -> entity != null && entity.isUsingItem() && entity.getUseItem() == stack ? 1.0F : 0.0F);
             ItemProperties.register(ModItems.SOUL_SCYTHE.get(), new ResourceLocation(MysticArsenal.MODID, "souls"),
                     (stack, level, entity, seed) -> SoulScytheItem.getSouls(stack) / (float) SoulScytheItem.MAX_SOULS);

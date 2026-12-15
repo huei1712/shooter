@@ -1,5 +1,7 @@
 package com.mysticarsenal.item;
 
+import com.mysticarsenal.awaken.Awakening;
+import com.mysticarsenal.awaken.MysticWeapon;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
@@ -20,7 +22,7 @@ import java.util.List;
  * Kiem Bong Ma: moi don danh trung de lai mot bong ma cua nguoi choi.
  * Sau 2 giay, bong ma chem lai muc tieu mot lan nua.
  */
-public class PhantomBladeItem extends SwordItem {
+public class PhantomBladeItem extends SwordItem implements MysticWeapon {
     public static final int MAX_ECHOES_PER_PLAYER = 6;
 
     public PhantomBladeItem(Tier tier, int damage, float speed, Properties props) {
@@ -48,5 +50,10 @@ public class PhantomBladeItem extends SwordItem {
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("item.mysticarsenal.phantom_blade.desc1").withStyle(ChatFormatting.DARK_PURPLE));
         tooltip.add(Component.translatable("item.mysticarsenal.phantom_blade.desc2").withStyle(ChatFormatting.GRAY));
+    }
+
+    @Override
+    public boolean isFoil(ItemStack stack) {
+        return Awakening.isAwakened(stack) || super.isFoil(stack);
     }
 }

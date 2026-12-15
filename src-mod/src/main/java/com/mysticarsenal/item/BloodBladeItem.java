@@ -1,5 +1,7 @@
 package com.mysticarsenal.item;
 
+import com.mysticarsenal.awaken.Awakening;
+import com.mysticarsenal.awaken.MysticWeapon;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -21,7 +23,7 @@ import java.util.List;
  * Kiem Huyet Nguyen: hut 25% sat thuong gay ra thanh mau.
  * Cam tren tay 30 giay ma khong danh trung ai, kiem "doi" va hut mau chinh ban (khong giet).
  */
-public class BloodBladeItem extends SwordItem {
+public class BloodBladeItem extends SwordItem implements MysticWeapon {
     public static final int HUNGER_LIMIT = 600; // tick (30 giay)
     private static final String TAG = "Hunger";
 
@@ -71,5 +73,10 @@ public class BloodBladeItem extends SwordItem {
         if (isHungry(stack)) {
             tooltip.add(Component.translatable("item.mysticarsenal.blood_blade.hungry").withStyle(ChatFormatting.DARK_RED, ChatFormatting.BOLD));
         }
+    }
+
+    @Override
+    public boolean isFoil(ItemStack stack) {
+        return Awakening.isAwakened(stack) || super.isFoil(stack);
     }
 }

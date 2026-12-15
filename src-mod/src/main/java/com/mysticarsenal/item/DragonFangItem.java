@@ -1,5 +1,7 @@
 package com.mysticarsenal.item;
 
+import com.mysticarsenal.awaken.Awakening;
+import com.mysticarsenal.awaken.MysticWeapon;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -23,7 +25,7 @@ import java.util.List;
  * Long Nha Dao: chem trung dot chay muc tieu. Chuot phai: luot lua ve phia truoc,
  * chem moi con quai tren duong luot (xem DashEvents).
  */
-public class DragonFangItem extends SwordItem {
+public class DragonFangItem extends SwordItem implements MysticWeapon {
     public static final String DASH_TAG = "mysticarsenal_dash";
     public static final int DASH_TICKS = 8;
     public static final int COOLDOWN = 50;
@@ -54,7 +56,7 @@ public class DragonFangItem extends SwordItem {
             level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 1.0F, 0.7F);
             stack.hurtAndBreak(2, player, p -> p.broadcastBreakEvent(hand));
         }
-        player.getCooldowns().addCooldown(this, COOLDOWN);
+        player.getCooldowns().addCooldown(this, Awakening.cd(stack, COOLDOWN));
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
     }
 
@@ -62,5 +64,10 @@ public class DragonFangItem extends SwordItem {
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("item.mysticarsenal.dragon_fang.desc1").withStyle(ChatFormatting.RED));
         tooltip.add(Component.translatable("item.mysticarsenal.dragon_fang.desc2").withStyle(ChatFormatting.GRAY));
+    }
+
+    @Override
+    public boolean isFoil(ItemStack stack) {
+        return Awakening.isAwakened(stack) || super.isFoil(stack);
     }
 }

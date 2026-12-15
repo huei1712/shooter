@@ -1,5 +1,7 @@
 package com.mysticarsenal.item;
 
+import com.mysticarsenal.awaken.Awakening;
+import com.mysticarsenal.awaken.MysticWeapon;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -26,7 +28,7 @@ import java.util.List;
  * Cung Thoi Gian: mui ten bay mot doan roi dung yen giua khong trung.
  * Ngoi (Shift) + chuot phai de tha tat ca cung luc.
  */
-public class ChronoBowItem extends BowItem {
+public class ChronoBowItem extends BowItem implements MysticWeapon {
     public static final int MAX_FROZEN = 10;
 
     public ChronoBowItem(Properties props) {
@@ -42,7 +44,7 @@ public class ChronoBowItem extends BowItem {
                 if (!level.isClientSide) {
                     Vec3 target = aimPoint(level, player);
                     for (ChronoArrowEntity arrow : frozen) arrow.release(target);
-                    player.getCooldowns().addCooldown(this, 10);
+                    player.getCooldowns().addCooldown(this, Awakening.cd(stack, 10));
                 }
                 player.swing(hand);
                 return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
@@ -89,5 +91,10 @@ public class ChronoBowItem extends BowItem {
         tooltip.add(Component.translatable("item.mysticarsenal.chrono_bow.desc1").withStyle(ChatFormatting.GOLD));
         tooltip.add(Component.translatable("item.mysticarsenal.chrono_bow.desc2").withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("item.mysticarsenal.chrono_bow.desc3").withStyle(ChatFormatting.GRAY));
+    }
+
+    @Override
+    public boolean isFoil(ItemStack stack) {
+        return Awakening.isAwakened(stack) || super.isFoil(stack);
     }
 }

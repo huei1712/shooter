@@ -1,0 +1,14 @@
+{
+  "structures": [
+    {
+      "structure": "mysticarsenal:nature_shrine",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 8302473,
+    "spacing": 32,
+    "separation": 12
+  }
+}

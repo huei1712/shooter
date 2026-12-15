@@ -1,5 +1,7 @@
 package com.mysticarsenal.item;
 
+import com.mysticarsenal.awaken.Awakening;
+import com.mysticarsenal.awaken.MysticWeapon;
 import com.mysticarsenal.entity.BlackHoleEntity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -19,7 +21,7 @@ import javax.annotation.Nullable;
 import java.util.List;
 
 /** Kiem Hu Khong: chuot phai tao ho den o cho dang nham, hut quai vao roi no tung. */
-public class VoidBladeItem extends SwordItem {
+public class VoidBladeItem extends SwordItem implements MysticWeapon {
     public static final int COOLDOWN = 200;
 
     public VoidBladeItem(Tier tier, int damage, float speed, Properties props) {
@@ -36,7 +38,7 @@ public class VoidBladeItem extends SwordItem {
             level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1.0F, 0.5F);
             stack.hurtAndBreak(3, player, p -> p.broadcastBreakEvent(hand));
         }
-        player.getCooldowns().addCooldown(this, COOLDOWN);
+        player.getCooldowns().addCooldown(this, Awakening.cd(stack, COOLDOWN));
         player.swing(hand);
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
     }
@@ -45,5 +47,10 @@ public class VoidBladeItem extends SwordItem {
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("item.mysticarsenal.void_blade.desc1").withStyle(ChatFormatting.DARK_PURPLE));
         tooltip.add(Component.translatable("item.mysticarsenal.void_blade.desc2").withStyle(ChatFormatting.GRAY));
+    }
+
+    @Override
+    public boolean isFoil(ItemStack stack) {
+        return Awakening.isAwakened(stack) || super.isFoil(stack);
     }
 }

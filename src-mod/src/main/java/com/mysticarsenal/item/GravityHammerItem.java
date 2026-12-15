@@ -1,5 +1,7 @@
 package com.mysticarsenal.item;
 
+import com.mysticarsenal.awaken.Awakening;
+import com.mysticarsenal.awaken.MysticWeapon;
 import com.google.common.collect.ImmutableMultimap;
 import com.google.common.collect.Multimap;
 import net.minecraft.ChatFormatting;
@@ -38,7 +40,7 @@ import java.util.List;
  * Bua Trong Luc: giu chuot phai de tu luc, tha ra de dap xuong dat.
  * Neu dang o tren khong, nguoi choi lao xuong va dap khi cham dat (cang cao cang dau).
  */
-public class GravityHammerItem extends Item {
+public class GravityHammerItem extends Item implements MysticWeapon {
     public static final int FULL_CHARGE = 20;
     public static final int MAX_HOVER = 40;
     public static final int COOLDOWN = 35;
@@ -128,7 +130,7 @@ public class GravityHammerItem extends Item {
         int used = getUseDuration(stack) - remaining;
         if (used < (user.onGround() ? 8 : 4)) return;
         float charge = Math.min(1F, used / (float) FULL_CHARGE);
-        player.getCooldowns().addCooldown(this, COOLDOWN);
+        player.getCooldowns().addCooldown(this, Awakening.cd(stack, COOLDOWN));
         if (level.isClientSide) return;
 
         stack.hurtAndBreak(2, player, p -> p.broadcastBreakEvent(player.getUsedItemHand()));
@@ -208,5 +210,10 @@ public class GravityHammerItem extends Item {
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("item.mysticarsenal.gravity_hammer.desc1").withStyle(ChatFormatting.AQUA));
         tooltip.add(Component.translatable("item.mysticarsenal.gravity_hammer.desc2").withStyle(ChatFormatting.GRAY));
+    }
+
+    @Override
+    public boolean isFoil(ItemStack stack) {
+        return Awakening.isAwakened(stack) || super.isFoil(stack);
     }
 }
