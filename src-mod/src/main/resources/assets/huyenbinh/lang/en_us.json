@@ -1,0 +1,15 @@
+{
+  "itemGroup.huyenbinh": "Huyen Binh",
+  "item.huyenbinh.phantom_blade": "Phantom Blade",
+  "item.huyenbinh.phantom_blade.desc1": "Every hit leaves a phantom echo of you behind.",
+  "item.huyenbinh.phantom_blade.desc2": "After 2 seconds the echo strikes the target again (max 4 echoes).",
+  "item.huyenbinh.gravity_hammer": "Gravity Hammer",
+  "item.huyenbinh.gravity_hammer.desc1": "Hold right-click to charge, release to slam the ground.",
+  "item.huyenbinh.gravity_hammer.desc2": "Charge in mid-air to hover, release to dive down. The higher you are, the harder it hits.",
+  "item.huyenbinh.chrono_bow": "Chrono Bow",
+  "item.huyenbinh.chrono_bow.desc1": "Arrows fly a short distance, then freeze in mid-air.",
+  "item.huyenbinh.chrono_bow.desc2": "Sneak + right-click: release them all toward where you are aiming (x1.5 damage).",
+  "item.huyenbinh.chrono_bow.desc3": "Up to 6 frozen arrows; they release on their own after 15 seconds.",
+  "entity.huyenbinh.phantom_echo": "Phantom Echo",
+  "entity.huyenbinh.chrono_arrow": "Chrono Arrow"
+}

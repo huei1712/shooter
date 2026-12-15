@@ -1,0 +1,15 @@
+{
+  "itemGroup.huyenbinh": "Huyền Binh",
+  "item.huyenbinh.phantom_blade": "Kiếm Bóng Ma",
+  "item.huyenbinh.phantom_blade.desc1": "Mỗi nhát chém để lại một bóng ma của bạn.",
+  "item.huyenbinh.phantom_blade.desc2": "Sau 2 giây, bóng ma chém lại mục tiêu (tối đa 4 bóng).",
+  "item.huyenbinh.gravity_hammer": "Búa Trọng Lực",
+  "item.huyenbinh.gravity_hammer.desc1": "Giữ chuột phải để tụ lực, thả ra để đập đất.",
+  "item.huyenbinh.gravity_hammer.desc2": "Tụ lực trên không để lơ lửng, thả ra để lao xuống. Càng cao càng mạnh.",
+  "item.huyenbinh.chrono_bow": "Cung Thời Gian",
+  "item.huyenbinh.chrono_bow.desc1": "Mũi tên bay một đoạn rồi dừng lại giữa không trung.",
+  "item.huyenbinh.chrono_bow.desc2": "Shift + chuột phải: thả tất cả, mũi tên lao về chỗ bạn đang nhắm (sát thương x1.5).",
+  "item.huyenbinh.chrono_bow.desc3": "Tối đa 6 mũi tên treo, tự thả sau 15 giây.",
+  "entity.huyenbinh.phantom_echo": "Bóng Ma",
+  "entity.huyenbinh.chrono_arrow": "Mũi Tên Thời Gian"
+}

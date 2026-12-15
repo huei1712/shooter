@@ -1,0 +1,6 @@
+{
+ "parent": "huyenbinh:item/gravity_hammer",
+ "textures": {
+  "core": "huyenbinh:item/gravity_hammer_core_charged"
+ }
+}
