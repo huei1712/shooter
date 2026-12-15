@@ -1,0 +1,16 @@
+{
+  "parent": "huyenbinh:item/soul_scythe",
+  "loader": "forge:item_layers",
+  "textures": {
+    "layer0": "huyenbinh:item/soul_scythe_2",
+    "layer1": "huyenbinh:item/soul_scythe_2_glow"
+  },
+  "forge_data": {
+    "layers": {
+      "1": {
+        "block_light": 15,
+        "sky_light": 15
+      }
+    }
+  }
+}

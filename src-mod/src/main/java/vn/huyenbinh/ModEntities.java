@@ -7,6 +7,8 @@ import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 import vn.huyenbinh.entity.ChronoArrowEntity;
 import vn.huyenbinh.entity.PhantomEchoEntity;
+import vn.huyenbinh.entity.SoulWispEntity;
+import vn.huyenbinh.entity.ThunderSpearEntity;
 
 public final class ModEntities {
     public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, HuyenBinh.MODID);
@@ -20,6 +22,16 @@ public final class ModEntities {
             () -> EntityType.Builder.<ChronoArrowEntity>of(ChronoArrowEntity::new, MobCategory.MISC)
                     .sized(0.5F, 0.5F).clientTrackingRange(6).updateInterval(1)
                     .build("chrono_arrow"));
+
+    public static final RegistryObject<EntityType<ThunderSpearEntity>> THUNDER_SPEAR = ENTITIES.register("thunder_spear",
+            () -> EntityType.Builder.<ThunderSpearEntity>of(ThunderSpearEntity::new, MobCategory.MISC)
+                    .sized(0.5F, 0.5F).clientTrackingRange(6).updateInterval(1)
+                    .build("thunder_spear"));
+
+    public static final RegistryObject<EntityType<SoulWispEntity>> SOUL_WISP = ENTITIES.register("soul_wisp",
+            () -> EntityType.Builder.<SoulWispEntity>of(SoulWispEntity::new, MobCategory.MISC)
+                    .sized(0.3F, 0.3F).clientTrackingRange(6).updateInterval(1).noSave()
+                    .build("soul_wisp"));
 
     private ModEntities() {}
 }

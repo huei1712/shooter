@@ -11,5 +11,21 @@
   "item.huyenbinh.chrono_bow.desc2": "Sneak + right-click: release them all toward where you are aiming (x1.5 damage).",
   "item.huyenbinh.chrono_bow.desc3": "Up to 6 frozen arrows; they release on their own after 15 seconds.",
   "entity.huyenbinh.phantom_echo": "Phantom Echo",
-  "entity.huyenbinh.chrono_arrow": "Chrono Arrow"
+  "entity.huyenbinh.chrono_arrow": "Chrono Arrow",
+  "item.huyenbinh.soul_scythe": "Soul Scythe",
+  "item.huyenbinh.soul_scythe.souls": "Souls: %s/%s",
+  "item.huyenbinh.soul_scythe.desc1": "Kill monsters with the scythe to harvest their souls.",
+  "item.huyenbinh.soul_scythe.desc2": "Right-click: release the souls; they hunt down the nearest monsters.",
+  "msg.huyenbinh.souls": "Souls: %s/%s",
+  "msg.huyenbinh.no_target": "No monsters in range for the souls to hunt.",
+  "item.huyenbinh.thunder_spear": "Thunder Spear",
+  "item.huyenbinh.thunder_spear.desc1": "Hold right-click and release to throw. A hit calls down lightning.",
+  "item.huyenbinh.thunder_spear.desc2": "Lightning chains to 3 nearby monsters (6 in rain). The spear flies back to you.",
+  "item.huyenbinh.blood_blade": "Bloodcursed Blade",
+  "item.huyenbinh.blood_blade.desc1": "Heals you for 25% of the damage you deal.",
+  "item.huyenbinh.blood_blade.desc2": "Curse: held 30 seconds without hitting anything, it drinks your blood.",
+  "item.huyenbinh.blood_blade.hungry": "The blade thirsts!",
+  "msg.huyenbinh.hungry": "The Bloodcursed Blade thirsts... feed it!",
+  "entity.huyenbinh.thunder_spear": "Thunder Spear",
+  "entity.huyenbinh.soul_wisp": "Soul Wisp"
 }

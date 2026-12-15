@@ -23,6 +23,9 @@ public class HuyenBinh {
                 out.accept(ModItems.PHANTOM_BLADE.get());
                 out.accept(ModItems.GRAVITY_HAMMER.get());
                 out.accept(ModItems.CHRONO_BOW.get());
+                out.accept(ModItems.SOUL_SCYTHE.get());
+                out.accept(ModItems.THUNDER_SPEAR.get());
+                out.accept(ModItems.BLOOD_BLADE.get());
             })
             .build());
 

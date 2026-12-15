@@ -382,10 +382,167 @@ def gravity_hammer():
         core.save(os.path.join(ITEM, name + '.png'))
 
 
+# ---------------------------------------------------------------- Luoi Hai Linh Hon
+def soul_scythe(level):
+    """level: 0 = chua co linh hon, 1 = co it, 2 = day (10)."""
+    c = Canvas(32)
+    OUT = (10, 18, 24)
+    edge = [(60, 140, 140), (90, 235, 225), (190, 255, 250)][level]
+    # Can (tu duoi-trai len tren-phai)
+    A, B = (5.5, 29.5), (23.5, 5.5)
+    for y in range(32):
+        for x in range(32):
+            d, f = seg_dist(x + 0.5, y + 0.5, *A, *B)
+            if d <= 0.95:
+                band = int(f * 30) % 6 == 0
+                if band:
+                    c.set(x, y, (225, 215, 190))
+                else:
+                    side = (x + 0.5 - (A[0] + (B[0] - A[0]) * f)) + (y + 0.5 - (A[1] + (B[1] - A[1]) * f))
+                    c.set(x, y, (98, 70, 72) if side < 0 else (58, 38, 46))
+    # Luoi hai hinh luoi liem
+    C1, R1 = (14.0, 19.5), 15.5
+    C2, R2 = (12.2, 23.8), 15.6
+    for y in range(32):
+        for x in range(32):
+            px, py = x + 0.5, y + 0.5
+            d1 = math.hypot(px - C1[0], py - C1[1])
+            d2 = math.hypot(px - C2[0], py - C2[1])
+            if d1 <= R1 and d2 > R2 and py < 15.5 and px < 24.5:
+                inner = d2 - R2       # 0 = canh trong (canh sac)
+                outer = R1 - d1       # 0 = lung luoi
+                if inner < 0.9:
+                    c.set(x, y, edge, glow=level > 0)
+                elif outer < 0.8:
+                    c.set(x, y, (52, 66, 78))
+                elif inner < 1.9:
+                    c.set(x, y, (178, 205, 210))
+                else:
+                    c.set(x, y, (112, 132, 146))
+                    # chu khac linh hon tren than luoi
+                    if level == 2 and int(px * 1.3) % 3 == 0:
+                        c.set(x, y, (120, 255, 235), glow=True)
+    # Khop noi luoi-can va ngoc linh hon
+    for y in range(4, 9):
+        for x in range(21, 26):
+            if abs(x - 23) + abs(y - 6) <= 2:
+                c.set(x, y, (70, 76, 90))
+    gem = [(70, 150, 150), (110, 245, 235), (220, 255, 255)][level]
+    for (x, y) in [(23, 6), (22, 6), (23, 5), (23, 7), (24, 6)]:
+        c.set(x, y, gem if (x, y) == (23, 6) or level else lerp(gem, (40, 60, 70), 0.4), glow=True)
+    # Dau can bang xuong
+    for (x, y) in [(3, 30), (4, 30), (3, 29), (4, 29), (5, 30), (3, 31), (4, 28)]:
+        c.set(x, y, (232, 224, 200))
+    c.set(4, 29, (40, 30, 40))
+    c.outline(OUT)
+    if level == 2:
+        for (x, y, a) in [(6, 4, 150), (10, 2, 120), (4, 8, 110), (15, 2, 90)]:
+            if (x, y) not in c.px:
+                c.px[(x, y)] = (140, 255, 240, a)
+                c.glow[(x, y)] = (140, 255, 240, a)
+    c.image().save(os.path.join(ITEM, f'soul_scythe_{level}.png'))
+    c.image(glow_only=True).save(os.path.join(ITEM, f'soul_scythe_{level}_glow.png'))
+
+
+# ---------------------------------------------------------------- Kiem Huyet Nguyen
+def blood_blade(hungry):
+    c = Canvas(32)
+    ox, oy = 9.0, 23.0
+    OUT = (20, 2, 6)
+    vein = (255, 70, 90) if hungry else (175, 18, 36)
+    for y in range(32):
+        for x in range(32):
+            s, t = diag_coords(x, y, ox, oy)
+            k = round(t * SQ2)
+            at = abs(t)
+            # Luoi rong, cong nhe, mui nhon
+            if 1.0 <= s <= 27.2:
+                hw = 4 if s < 15 else (3 if s < 20 else (2 if s < 23.5 else (1 if s < 25.8 else 0)))
+                lo = -hw + (1 if 8 < s < 20 and int(s * SQ2) % 4 == 0 else 0)  # rang cua o lung kiem
+                if lo <= k <= hw:
+                    f = (s - 1) / 26
+                    if k == 0 or (hungry and k == 1 and int(s * SQ2) % 3 == 0) or (k == -1 and int(s * SQ2) % 5 == 0):
+                        c.set(x, y, lerp(vein, (255, 150, 160) if hungry else (210, 40, 60), f * 0.5), glow=True)
+                    elif k == hw:
+                        c.set(x, y, (230, 200, 205))      # canh sac sang
+                    elif k == lo:
+                        c.set(x, y, (40, 6, 12))
+                    elif k > 0:
+                        c.set(x, y, lerp((140, 22, 34), (170, 30, 44), f))
+                    else:
+                        c.set(x, y, lerp((84, 10, 22), (110, 14, 28), f))
+                    continue
+            # Chuoi kiem canh doi (canh doi)
+            if at <= 6.5 and -1.2 <= s <= 1.0 + 0.25 * at and not (at > 4.5 and s > 0.5 + 0.1 * at):
+                if at < 1.2 and -0.8 < s < 0.9:
+                    c.set(x, y, (255, 210, 80) if hungry else (230, 40, 50), glow=True)  # con mat
+                else:
+                    c.set(x, y, (40, 34, 40) if t < 0 else (22, 18, 24))
+                continue
+            # Can kiem
+            if -7.2 <= s < -1.2 and at <= 1.05:
+                band = int((s + 8) * SQ2) % 2
+                c.set(x, y, (120, 20, 30) if band else (60, 8, 16))
+                continue
+            # Mui chuoi nhon
+            if -10.2 <= s < -7.2 and at <= (s + 10.2) * 0.45:
+                c.set(x, y, (60, 52, 60))
+    c.outline(OUT)
+    name = 'blood_blade_hungry' if hungry else 'blood_blade'
+    c.image().save(os.path.join(ITEM, name + '.png'))
+    c.image(glow_only=True).save(os.path.join(ITEM, name + '_glow.png'))
+
+
+# ---------------------------------------------------------------- Giao Sam Set (3D)
+def thunder_spear():
+    im = Image.new('RGBA', (64, 64), (0, 0, 0, 0))
+    # Thep luoi giao (0,0)-(16,16)
+    metal_panel(im, 0, 0, 16, 16, (150, 172, 196), (225, 240, 255), (60, 74, 100))
+    # Dong (16,0)-(32,16)
+    metal_panel(im, 16, 0, 16, 16, (200, 112, 60), (250, 180, 120), (110, 56, 30))
+    for (x, y) in [(20, 4), (27, 9), (23, 12), (29, 3)]:
+        im.putpixel((x, y), (70, 170, 150, 255))  # dong bi xanh (oxi hoa)
+    # Can giao (32,0)-(36,64): go xanh dam, dai dong
+    for y in range(64):
+        for x in range(4):
+            col = (34, 44, 80) if x not in (0,) else (60, 74, 120)
+            if y % 12 in (0, 1):
+                col = (220, 130, 70)
+            im.putpixel((32 + x, y), rgba(col))
+    # Quan tay (36,0)-(40,32)
+    for y in range(32):
+        for x in range(4):
+            col = (40, 40, 52) if (x + y) % 4 < 2 else (24, 24, 34)
+            if x == 0:
+                col = lerp(col, (120, 120, 150), 0.4)
+            im.putpixel((36 + x, y), rgba(col))
+    im.save(os.path.join(ITEM, 'thunder_spear_parts.png'))
+    # Tia dien phat sang
+    sp = Image.new('RGBA', (16, 16), (0, 0, 0, 255))
+    for y in range(16):
+        for x in range(16):
+            zig = abs(((y * 3) % 8) - 4) + 6
+            d = abs(x - zig)
+            col = (40, 70, 160)
+            if d < 1:
+                col = (255, 255, 220)
+            elif d < 2:
+                col = (140, 230, 255)
+            elif d < 4:
+                col = (70, 140, 240)
+            sp.putpixel((x, y), rgba(col))
+    sp.save(os.path.join(ITEM, 'thunder_spear_spark.png'))
+
+
 if __name__ == '__main__':
     phantom_blade()
     for st in (-1, 0, 1, 2):
         chrono_bow(st)
     chrono_arrow()
     gravity_hammer()
+    for lv in (0, 1, 2):
+        soul_scythe(lv)
+    blood_blade(False)
+    blood_blade(True)
+    thunder_spear()
     print('done')
