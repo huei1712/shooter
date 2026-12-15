@@ -18,6 +18,7 @@
   "item.mysticarsenal.soul_scythe.desc2": "Chuột phải: thả linh hồn tự bay đi săn kẻ địch (mỗi linh hồn 5 sát thương).",
   "msg.mysticarsenal.souls": "Linh hồn: %s/%s",
   "msg.mysticarsenal.no_target": "Không có mục tiêu trong tầm.",
+  "msg.mysticarsenal.no_arrows": "Không có mũi tên nào đang treo. Bắn trước rồi bấm G.",
   "item.mysticarsenal.thunder_spear": "Giáo Sấm Sét",
   "item.mysticarsenal.thunder_spear.desc1": "Chuột phải: giữ rồi thả để ném (12 sát thương), giáo tự bay về.",
   "item.mysticarsenal.thunder_spear.desc2": "Sét lan sang 2 kẻ địch gần đó (4 khi trời mưa), mỗi lần 5 sát thương.",

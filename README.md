@@ -1,6 +1,6 @@
 # Mystic Arsenal (Forge 1.20.1)
 
-12 vũ khí huyền thoại, 3 đền cổ có boss, 3 bộ giáp nguyên tố và hệ thống thức tỉnh. Phiên bản 1.5.0.
+12 vũ khí huyền thoại, 3 đền cổ có boss, 3 bộ giáp nguyên tố và hệ thống thức tỉnh. Phiên bản 1.5.1.
 
 Từ bản 1.5.0 mỗi vũ khí có **3 chiêu riêng**: **chuột phải**, **phím G** và **phím R** (R mở khi vũ khí thức tỉnh). Tất cả đã được cân bằng lại cho PvP.
 
@@ -22,6 +22,7 @@ Từ bản 1.5.0 mỗi vũ khí có **3 chiêu riêng**: **chuột phải**, **p
 Thức tỉnh giảm hồi chiêu G và R thêm 40%.
 
 ### Luật PvP
+- Chiêu trúng mọi sinh vật (quái, động vật, golem...). Chiêu nhắm có hỗ trợ ngắm: không cần tâm chạm đúng mục tiêu, đứng sát thì lệch tới 60 độ vẫn trúng.
 - Chiêu chỉ trúng người chơi khác khi server bật PvP, và không trúng đồng đội (cùng team), thú cưng của mình hay người chơi sáng tạo.
 - Thưởng sát thương thức tỉnh chỉ còn một nửa khi đánh người chơi; hút máu, ngọc Huyết/Hỏa/Lôi/Cuồng cũng yếu hơn khi đánh người.
 - Hiệu ứng khống chế (đóng băng, trói, ngưng đọng) chỉ 1–1.5 giây; chiêu mạnh (Bão Sét, Sao Chổi) có báo trước để né.
@@ -91,12 +92,12 @@ Mọi vũ khí của mod lên cấp khi hạ gục quái (boss tính 50). Mỗi 
 
 ## Cài đặt
 1. Cài Forge 1.20.1 (bản 47.x).
-2. Chép `mysticarsenal-1.5.0.jar` vào thư mục `.minecraft/mods`. Xoá các bản cũ (`huyenbinh-*.jar`, `mysticarsenal-1.*.jar` bản cũ hơn) nếu có.
+2. Chép `mysticarsenal-1.5.1.jar` vào thư mục `.minecraft/mods`. Xoá các bản cũ (`huyenbinh-*.jar`, `mysticarsenal-1.*.jar` bản cũ hơn) nếu có.
 
 Lưu ý: từ bản 1.2.0 mod đổi tên từ Huyền Binh sang Mystic Arsenal, nên vũ khí của bản cũ trong thế giới đã có sẽ biến mất. Lấy lại bằng chế tạo hoặc tab sáng tạo "Mystic Arsenal".
 
 ## Build lại từ mã nguồn
-Cần JDK 17 (và JDK 8, 25 cho bộ công cụ Forge). Chạy `./gradlew build`; file nằm ở `build/libs/mysticarsenal-1.5.0.jar`.
+Cần JDK 17 (và JDK 8, 25 cho bộ công cụ Forge). Chạy `./gradlew build`; file nằm ở `build/libs/mysticarsenal-1.5.1.jar`.
 Texture được sinh bằng `tools/gen_textures*.py`, nhạc boss bằng `tools/gen_music.py` (cần numpy, soundfile).
 
 Đền cổ được sinh ở thế giới mới hoặc vùng chưa khám phá của thế giới cũ.

@@ -65,10 +65,44 @@ public final class PvpSkills {
     public static LivingEntity lookTarget(ServerPlayer p, double range) {
         Vec3 eye = p.getEyePosition(), look = p.getViewVector(1.0F);
         BlockHitResult block = p.level().clip(new ClipContext(eye, eye.add(look.scale(range)), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+        // 1) Tam ngam cham dung hitbox (noi rong 0.6 block cho de trung)
         EntityHitResult hit = ProjectileUtil.getEntityHitResult(p.level(), p, eye, block.getLocation(),
-                p.getBoundingBox().expandTowards(look.scale(range)).inflate(1.0),
-                e -> e instanceof LivingEntity le && Skills.isTarget(p, le));
-        return hit == null ? null : (LivingEntity) hit.getEntity();
+                p.getBoundingBox().expandTowards(look.scale(range)).inflate(1.5),
+                e -> e instanceof LivingEntity le && Skills.isTarget(p, le) && e.isPickable(), 0.36F);
+        if (hit != null) return (LivingEntity) hit.getEntity();
+        // 2) Ho tro ngam: ke dich gan huong nhin nhat (goc rong hon khi o gan)
+        LivingEntity best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (LivingEntity e : p.level().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(range),
+                e -> Skills.isTarget(p, e))) {
+            Vec3 to = e.getBoundingBox().getCenter().subtract(eye);
+            double dist = to.length();
+            if (dist > range + e.getBbWidth() * 0.5 || dist < 1.0E-3) continue;
+            double cos = to.normalize().dot(look);
+            double minCos = dist < 4 ? 0.5 : 0.87; // 60 do khi sat ben, 30 do khi xa
+            if (cos < minCos || !p.hasLineOfSight(e)) continue;
+            double score = (1 - cos) * 6 + dist / range;
+            if (score < bestScore) {
+                bestScore = score;
+                best = e;
+            }
+        }
+        return best;
+    }
+
+    /** Dich chuyen toi canh muc tieu: thu sau lung, hai ben, phia truoc; khong duoc thi tra ve false. */
+    public static boolean teleportNear(ServerPlayer p, LivingEntity t, Vec3 preferDir, double dist) {
+        Vec3 d = preferDir.multiply(1, 0, 1);
+        if (d.lengthSqr() < 1.0E-4) d = t.position().subtract(p.position()).multiply(1, 0, 1);
+        if (d.lengthSqr() < 1.0E-4) d = new Vec3(1, 0, 0);
+        d = d.normalize();
+        double r = dist + t.getBbWidth() * 0.5;
+        for (int i = 0; i < 8; i++) {
+            double a = (i % 2 == 0 ? 1 : -1) * Math.PI * ((i + 1) / 2) / 4.0;
+            Vec3 dir = new Vec3(d.x * Math.cos(a) - d.z * Math.sin(a), 0, d.x * Math.sin(a) + d.z * Math.cos(a));
+            if (safeTeleport(p, t.position().add(dir.scale(r)))) return true;
+        }
+        return false;
     }
 
     /** Dich chuyen an toan (khong ket vao khoi). */
@@ -97,10 +131,8 @@ public final class PvpSkills {
     public static boolean shadowStep(ServerPlayer p) {
         LivingEntity t = lookTarget(p, 8);
         if (t == null) return false;
-        Vec3 back = t.getLookAngle().multiply(1, 0, 1);
-        back = back.lengthSqr() < 1.0E-4 ? t.position().subtract(p.position()).multiply(1, 0, 1).normalize() : back.normalize().scale(-1);
         Vec3 from = p.position();
-        if (!safeTeleport(p, t.position().add(back.scale(1.3)))) return false;
+        if (!teleportNear(p, t, t.getLookAngle().scale(-1), 1.0)) return false;
         face(p, t.getEyePosition());
         t.hurt(atk(p), 5.0F);
         t.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10, 1));
@@ -115,8 +147,7 @@ public final class PvpSkills {
     public static boolean bloodLunge(ServerPlayer p) {
         LivingEntity t = lookTarget(p, 7);
         if (t == null) return false;
-        Vec3 dir = t.position().subtract(p.position()).multiply(1, 0, 1).normalize();
-        if (!safeTeleport(p, t.position().subtract(dir.scale(1.2)))) return false;
+        if (t.distanceTo(p) > 2.5 && !teleportNear(p, t, p.position().subtract(t.position()), 0.9)) return false;
         face(p, t.getEyePosition());
         if (t.hurt(atk(p), 8.0F)) p.heal(4.0F);
         t.addEffect(new MobEffectInstance(MobEffects.WITHER, 60, 0));

@@ -2,10 +2,8 @@ package com.mysticarsenal.awaken;
 
 import com.mysticarsenal.pet.ElementPet;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.decoration.ArmorStand;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
@@ -56,9 +54,9 @@ public final class Skills {
     }
 
     /**
-     * Muc tieu hop le cho chieu (dung cho ca PvE va PvP):
-     * quai hung du, sinh vat dang nham vao nguoi choi, va nguoi choi khac khi duoc phep danh nhau
-     * (server bat PvP, khong cung doi). Khong tinh ban than, thu cung cua minh, dan lang, dong vat hien lanh.
+     * Muc tieu hop le cho chieu (dung cho ca PvE va PvP): moi sinh vat,
+     * va nguoi choi khac khi duoc phep danh nhau (server bat PvP, khong cung doi).
+     * Khong tinh ban than, thu cung cua minh, gia ao giap, nguoi choi sang tao.
      */
     public static boolean isTarget(Player player, LivingEntity e) {
         if (e == player || !e.isAlive() || e instanceof ArmorStand || e.isSpectator()) return false;
@@ -66,7 +64,8 @@ public final class Skills {
         if (e instanceof ElementPet pet && player.getUUID().equals(pet.getOwnerId())) return false;
         if (player.isAlliedTo(e)) return false;
         if (e instanceof Player other) return !other.isCreative() && player.canHarmPlayer(other);
-        return e instanceof Enemy || (e instanceof Mob m && m.getTarget() == player);
+        // Moi sinh vat khac deu la muc tieu hop le (quai, dong vat, golem...)
+        return !e.isInvulnerable();
     }
 
     public static boolean isEnemy(Player player, LivingEntity e) {

@@ -71,7 +71,8 @@ public final class ModNetwork {
         if (which == 0) {
             used = weapon.gSkill(player, stack);
             if (!used) {
-                player.displayClientMessage(Component.translatable("msg.mysticarsenal.no_target").withStyle(ChatFormatting.GRAY), true);
+                player.displayClientMessage(Component.translatable(weapon instanceof com.mysticarsenal.item.ChronoBowItem
+                        ? "msg.mysticarsenal.no_arrows" : "msg.mysticarsenal.no_target").withStyle(ChatFormatting.GRAY), true);
                 return;
             }
         } else {

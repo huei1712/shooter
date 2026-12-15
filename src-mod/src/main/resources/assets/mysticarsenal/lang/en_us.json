@@ -18,6 +18,7 @@
   "item.mysticarsenal.soul_scythe.desc2": "Right-click: release souls that hunt enemies (5 damage each).",
   "msg.mysticarsenal.souls": "Souls: %s/%s",
   "msg.mysticarsenal.no_target": "No target in range.",
+  "msg.mysticarsenal.no_arrows": "No frozen arrows. Shoot first, then press G.",
   "item.mysticarsenal.thunder_spear": "Thunder Spear",
   "item.mysticarsenal.thunder_spear.desc1": "Right-click: hold and release to throw (12 damage); the spear returns.",
   "item.mysticarsenal.thunder_spear.desc2": "Lightning chains to 2 nearby enemies (4 in rain), 5 damage each.",
