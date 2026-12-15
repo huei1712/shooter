@@ -1,6 +1,6 @@
 # Mystic Arsenal (Forge 1.20.1)
 
-12 vũ khí huyền thoại, 3 đền cổ có boss, 3 bộ giáp nguyên tố và hệ thống thức tỉnh. Phiên bản 1.3.0.
+12 vũ khí huyền thoại, 3 đền cổ có boss, 3 bộ giáp nguyên tố và hệ thống thức tỉnh. Phiên bản 1.3.1.
 
 | Vũ khí | Cách dùng | Công thức |
 |---|---|---|
@@ -37,12 +37,12 @@ Mọi vũ khí của mod lên cấp khi hạ gục quái (boss tính 50). Mỗi 
 
 ## Cài đặt
 1. Cài Forge 1.20.1 (bản 47.x).
-2. Chép `mysticarsenal-1.3.0.jar` vào thư mục `.minecraft/mods`. Xoá các bản cũ (`huyenbinh-*.jar`, `mysticarsenal-1.2.0.jar`) nếu có.
+2. Chép `mysticarsenal-1.3.1.jar` vào thư mục `.minecraft/mods`. Xoá các bản cũ (`huyenbinh-*.jar`, `mysticarsenal-1.2.0.jar`) nếu có.
 
 Lưu ý: từ bản 1.2.0 mod đổi tên từ Huyền Binh sang Mystic Arsenal, nên vũ khí của bản cũ trong thế giới đã có sẽ biến mất. Lấy lại bằng chế tạo hoặc tab sáng tạo "Mystic Arsenal".
 
 ## Build lại từ mã nguồn
-Cần JDK 17 (và JDK 8, 25 cho bộ công cụ Forge). Chạy `./gradlew build`; file nằm ở `build/libs/mysticarsenal-1.3.0.jar`.
+Cần JDK 17 (và JDK 8, 25 cho bộ công cụ Forge). Chạy `./gradlew build`; file nằm ở `build/libs/mysticarsenal-1.3.1.jar`.
 Texture được sinh bằng `python3 tools/gen_textures.py` và `python3 tools/gen_textures_v2.py`.
 
 Đền cổ được sinh ở thế giới mới hoặc vùng chưa khám phá của thế giới cũ.

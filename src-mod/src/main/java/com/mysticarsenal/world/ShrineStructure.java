@@ -42,14 +42,15 @@ public class ShrineStructure extends Structure {
             }
             if (y < 0) y = 70;
         } else {
+            // Lay do cao trung binh cua 5 diem (tam + 4 goc). Cho trung hoac co nuoc se duoc
+            // ShrinePiece do nen mong xuong, nen khong tu choi xay o bat ky dau.
             int h = ShrinePiece.SIZE / 2;
-            int min = Integer.MAX_VALUE;
+            int sum = 0;
             for (int[] c : new int[][]{{0, 0}, {-h, -h}, {h, -h}, {-h, h}, {h, h}}) {
-                min = Math.min(min, ctx.chunkGenerator().getFirstOccupiedHeight(x + c[0], z + c[1],
-                        Heightmap.Types.WORLD_SURFACE_WG, ctx.heightAccessor(), ctx.randomState()));
+                sum += ctx.chunkGenerator().getFirstOccupiedHeight(x + c[0], z + c[1],
+                        Heightmap.Types.WORLD_SURFACE_WG, ctx.heightAccessor(), ctx.randomState());
             }
-            y = min;
-            if (y <= ctx.chunkGenerator().getSeaLevel()) return Optional.empty(); // tranh xay tren bien
+            y = Math.max(sum / 5, ctx.chunkGenerator().getSeaLevel());
         }
         BlockPos origin = new BlockPos(x - ShrinePiece.SIZE / 2, y, z - ShrinePiece.SIZE / 2);
         int seed = ctx.random().nextInt(1 << 16);
