@@ -22,8 +22,16 @@ import net.minecraft.world.phys.Vec3;
 
 /** Thien thach cua Quyen Truong Sao Bang. Roi thang, cham dat thi no (khong pha khoi). */
 public class MeteorEntity extends Projectile implements ItemSupplier {
-    private static final float DAMAGE = 18.0F;
-    private static final double RADIUS = 4.2;
+    private float damage = 18.0F;
+    private double radius = 4.2;
+    private boolean big;
+
+    /** Sao choi khong lo (chieu thuc tinh cua Quyen Truong). */
+    public void setBig() {
+        this.big = true;
+        this.damage = 45.0F;
+        this.radius = 8.0;
+    }
 
     public MeteorEntity(EntityType<? extends MeteorEntity> type, Level level) {
         super(type, level);
@@ -80,14 +88,14 @@ public class MeteorEntity extends Projectile implements ItemSupplier {
         ServerLevel level = (ServerLevel) this.level();
         Vec3 c = this.position();
         Entity owner = this.getOwner();
-        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(RADIUS),
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(radius),
                 e -> e.isAlive() && e != owner && !(e instanceof ArmorStand)
                         && !(e instanceof Player && owner instanceof Player)
                         && !(e instanceof TamableAnimal t && owner instanceof LivingEntity o && t.isOwnedBy(o))
-                        && e.distanceToSqr(c) <= RADIUS * RADIUS)) {
-            double falloff = 1.0 - Math.sqrt(e.distanceToSqr(c)) / (RADIUS + 1) * 0.5;
+                        && e.distanceToSqr(c) <= radius * radius)) {
+            double falloff = 1.0 - Math.sqrt(e.distanceToSqr(c)) / (radius + 1) * 0.5;
             e.invulnerableTime = 0;
-            e.hurt(this.damageSources().fireball(null, owner), (float) (DAMAGE * falloff));
+            e.hurt(this.damageSources().fireball(null, owner), (float) (damage * falloff));
             e.setSecondsOnFire(5);
             Vec3 away = e.position().subtract(c).multiply(1, 0, 1);
             away = away.lengthSqr() < 1.0E-4 ? Vec3.ZERO : away.normalize();
@@ -95,6 +103,11 @@ public class MeteorEntity extends Projectile implements ItemSupplier {
             e.hurtMarked = true;
         }
         level.sendParticles(ParticleTypes.EXPLOSION, c.x, c.y + 0.5, c.z, 2, 0.5, 0.3, 0.5, 0);
+        if (big) {
+            level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y + 1, c.z, 3, 2, 0.5, 2, 0);
+            level.sendParticles(ParticleTypes.FLAME, c.x, c.y + 0.5, c.z, 200, 4, 0.5, 4, 0.2);
+            level.sendParticles(ParticleTypes.LAVA, c.x, c.y + 0.5, c.z, 40, 3, 0.5, 3, 0);
+        }
         level.sendParticles(ParticleTypes.FLAME, c.x, c.y + 0.3, c.z, 30, 0.6, 0.2, 0.6, 0.15);
         level.sendParticles(ParticleTypes.LAVA, c.x, c.y + 0.3, c.z, 8, 0.4, 0.2, 0.4, 0);
         level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, c.x, c.y + 0.3, c.z, 4, 0.5, 0.1, 0.5, 0.03);

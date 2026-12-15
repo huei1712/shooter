@@ -56,4 +56,29 @@ public class PhantomBladeItem extends SwordItem implements MysticWeapon {
     public boolean isFoil(ItemStack stack) {
         return Awakening.isAwakened(stack) || super.isFoil(stack);
     }
+
+    @Override
+    public boolean primarySkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        return false; // vu khi bi dong
+    }
+
+    @Override
+    public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        // Bong Ma Phan Than: 6 bong ma hien sau lung 6 ke dich gan nhat va cung chem
+        net.minecraft.server.level.ServerLevel level = player.serverLevel();
+        float dmg = (getDamage() + 1.0F) * 1.5F;
+        int n = 0;
+        for (net.minecraft.world.entity.LivingEntity t : com.mysticarsenal.awaken.Skills.enemies(player, 14)) {
+            if (n++ >= 6) break;
+            net.minecraft.world.phys.Vec3 back = t.position().subtract(player.position()).multiply(1, 0, 1).normalize().scale(1.6);
+            level.addFreshEntity(new com.mysticarsenal.entity.PhantomEchoEntity(level, player, t, stack.copyWithCount(1), dmg, t.position().add(back)));
+        }
+        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.WITHER_AMBIENT, net.minecraft.sounds.SoundSource.PLAYERS, 0.6F, 1.6F);
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.SOUL, player.getX(), player.getY(1.0), player.getZ(), 30, 1.2, 0.8, 1.2, 0.05);
+    }
+
+    @Override
+    public int awakenedCooldown() {
+        return 300;
+    }
 }

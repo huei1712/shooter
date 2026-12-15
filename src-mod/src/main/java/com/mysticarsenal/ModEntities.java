@@ -65,5 +65,15 @@ public final class ModEntities {
             () -> EntityType.Builder.<NatureBoss>of(NatureBoss::new, MobCategory.MONSTER)
                     .sized(2.0F, 3.8F).clientTrackingRange(12).build("nature_boss"));
 
+    public static final RegistryObject<EntityType<com.mysticarsenal.pet.FireImp>> FIRE_IMP = ENTITIES.register("fire_imp",
+            () -> EntityType.Builder.<com.mysticarsenal.pet.FireImp>of(com.mysticarsenal.pet.FireImp::new, MobCategory.MISC)
+                    .sized(0.5F, 0.9F).fireImmune().clientTrackingRange(8).build("fire_imp"));
+    public static final RegistryObject<EntityType<com.mysticarsenal.pet.FrostFox>> FROST_FOX = ENTITIES.register("frost_fox",
+            () -> EntityType.Builder.<com.mysticarsenal.pet.FrostFox>of(com.mysticarsenal.pet.FrostFox::new, MobCategory.MISC)
+                    .sized(0.6F, 0.7F).immuneTo(net.minecraft.world.level.block.Blocks.POWDER_SNOW).clientTrackingRange(8).build("frost_fox"));
+    public static final RegistryObject<EntityType<com.mysticarsenal.pet.SpiritBee>> SPIRIT_BEE = ENTITIES.register("spirit_bee",
+            () -> EntityType.Builder.<com.mysticarsenal.pet.SpiritBee>of(com.mysticarsenal.pet.SpiritBee::new, MobCategory.MISC)
+                    .sized(0.7F, 0.6F).clientTrackingRange(8).build("spirit_bee"));
+
     private ModEntities() {}
 }

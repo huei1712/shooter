@@ -36,6 +36,10 @@ public class MysticArsenal {
                 out.accept(ModItems.FROST_CORE.get());
                 out.accept(ModItems.VERDANT_CORE.get());
                 out.accept(ModItems.SHRINE_COMPASS.get());
+                for (var a : java.util.List.of(ModItems.BLOOD_GEM, ModItems.EMBER_GEM, ModItems.FROST_GEM, ModItems.STORM_GEM, ModItems.VENOM_GEM,
+                        ModItems.FURY_GEM, ModItems.FIRE_IMP_STONE, ModItems.FROST_FOX_STONE, ModItems.SPIRIT_BEE_STONE)) {
+                    out.accept(a.get());
+                }
                 for (var a : java.util.List.of(ModItems.INFERNO_HELMET, ModItems.INFERNO_CHESTPLATE, ModItems.INFERNO_LEGGINGS, ModItems.INFERNO_BOOTS,
                         ModItems.FROST_HELMET, ModItems.FROST_CHESTPLATE, ModItems.FROST_LEGGINGS, ModItems.FROST_BOOTS,
                         ModItems.VERDANT_HELMET, ModItems.VERDANT_CHESTPLATE, ModItems.VERDANT_LEGGINGS, ModItems.VERDANT_BOOTS)) {
@@ -48,6 +52,9 @@ public class MysticArsenal {
         event.put(ModEntities.FIRE_BOSS.get(), com.mysticarsenal.boss.FireBoss.createAttributes().build());
         event.put(ModEntities.ICE_BOSS.get(), com.mysticarsenal.boss.IceBoss.createAttributes().build());
         event.put(ModEntities.NATURE_BOSS.get(), com.mysticarsenal.boss.NatureBoss.createAttributes().build());
+        event.put(ModEntities.FIRE_IMP.get(), com.mysticarsenal.pet.FireImp.createAttributes().build());
+        event.put(ModEntities.FROST_FOX.get(), com.mysticarsenal.pet.FrostFox.createAttributes().build());
+        event.put(ModEntities.SPIRIT_BEE.get(), com.mysticarsenal.pet.SpiritBee.createAttributes().build());
     }
 
     @SuppressWarnings("removal")
@@ -58,6 +65,9 @@ public class MysticArsenal {
         com.mysticarsenal.world.ModStructures.TYPES.register(modBus);
         com.mysticarsenal.world.ModStructures.PIECES.register(modBus);
         modBus.addListener(this::attributes);
+        ModSounds.SOUNDS.register(modBus);
+        ModBlocks.BLOCK_ENTITIES.register(modBus);
+        com.mysticarsenal.net.ModNetwork.register();
         ModEntities.ENTITIES.register(modBus);
         TABS.register(modBus);
     }

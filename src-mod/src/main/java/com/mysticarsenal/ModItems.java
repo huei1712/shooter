@@ -88,6 +88,26 @@ public final class ModItems {
     public static final RegistryObject<Item> VERDANT_LEGGINGS = armor("verdant_leggings", ModArmorMaterials.VERDANT, ArmorItem.Type.LEGGINGS, Element.NATURE);
     public static final RegistryObject<Item> VERDANT_BOOTS = armor("verdant_boots", ModArmorMaterials.VERDANT, ArmorItem.Type.BOOTS, Element.NATURE);
 
+    // ---- Ngoc khảm
+    public static final RegistryObject<Item> BLOOD_GEM = gem(com.mysticarsenal.gem.GemType.BLOOD);
+    public static final RegistryObject<Item> EMBER_GEM = gem(com.mysticarsenal.gem.GemType.EMBER);
+    public static final RegistryObject<Item> FROST_GEM = gem(com.mysticarsenal.gem.GemType.FROST);
+    public static final RegistryObject<Item> STORM_GEM = gem(com.mysticarsenal.gem.GemType.STORM);
+    public static final RegistryObject<Item> VENOM_GEM = gem(com.mysticarsenal.gem.GemType.VENOM);
+    public static final RegistryObject<Item> FURY_GEM = gem(com.mysticarsenal.gem.GemType.FURY);
+
+    // ---- Linh thach goi thu cung (roi tu boss)
+    public static final RegistryObject<Item> FIRE_IMP_STONE = ITEMS.register("fire_imp_stone",
+            () -> new com.mysticarsenal.pet.PetStoneItem(ModEntities.FIRE_IMP, "fire_imp", new Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant()));
+    public static final RegistryObject<Item> FROST_FOX_STONE = ITEMS.register("frost_fox_stone",
+            () -> new com.mysticarsenal.pet.PetStoneItem(ModEntities.FROST_FOX, "frost_fox", new Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant()));
+    public static final RegistryObject<Item> SPIRIT_BEE_STONE = ITEMS.register("spirit_bee_stone",
+            () -> new com.mysticarsenal.pet.PetStoneItem(ModEntities.SPIRIT_BEE, "spirit_bee", new Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant()));
+
+    private static RegistryObject<Item> gem(com.mysticarsenal.gem.GemType type) {
+        return ITEMS.register(type.id, () -> new com.mysticarsenal.gem.GemItem(type, new Item.Properties().rarity(Rarity.RARE)));
+    }
+
     private static Item core() {
         return new Item(new Item.Properties().rarity(Rarity.EPIC).fireResistant()) {
             @Override

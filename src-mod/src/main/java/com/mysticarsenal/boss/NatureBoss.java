@@ -159,7 +159,7 @@ public class NatureBoss extends IronGolem implements MysticBoss {
     @Override
     protected void dropCustomDeathLoot(DamageSource source, int looting, boolean recentlyHit) {
         super.dropCustomDeathLoot(source, looting, recentlyHit);
-        BossUtil.dropRewards(this, ModItems.GAIA_STAFF.get(), ModItems.VERDANT_CORE.get());
+        BossUtil.dropRewards(this, ModItems.GAIA_STAFF.get(), ModItems.VERDANT_CORE.get(), ModItems.SPIRIT_BEE_STONE.get());
     }
 
     @Override

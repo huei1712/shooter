@@ -70,4 +70,33 @@ public class DragonFangItem extends SwordItem implements MysticWeapon {
     public boolean isFoil(ItemStack stack) {
         return Awakening.isAwakened(stack) || super.isFoil(stack);
     }
+
+    @Override
+    public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        // Lien Tram Long: lao lan luot toi 4 ke dich gan nhat, moi nhat chem 22 sat thuong va dot chay
+        java.util.List<net.minecraft.world.entity.LivingEntity> targets = com.mysticarsenal.awaken.Skills.enemies(player, 16);
+        for (int i = 0; i < Math.min(4, targets.size()); i++) {
+            net.minecraft.world.entity.LivingEntity t = targets.get(i);
+            com.mysticarsenal.awaken.Skills.later(i * 6, () -> {
+                if (!player.isAlive() || !t.isAlive()) return;
+                net.minecraft.server.level.ServerLevel level = player.serverLevel();
+                net.minecraft.world.phys.Vec3 behind = t.position().add(t.position().subtract(player.position()).multiply(1, 0, 1).normalize().scale(1.2));
+                level.sendParticles(net.minecraft.core.particles.ParticleTypes.FLAME, player.getX(), player.getY(1.0), player.getZ(), 20, 0.3, 0.6, 0.3, 0.05);
+                player.teleportTo(behind.x, t.getY(), behind.z);
+                player.resetFallDistance();
+                t.invulnerableTime = 0;
+                t.hurt(player.damageSources().playerAttack(player), 22.0F);
+                t.setSecondsOnFire(8);
+                level.sendParticles(net.minecraft.core.particles.ParticleTypes.SWEEP_ATTACK, t.getX(), t.getY(0.6), t.getZ(), 2, 0.3, 0.3, 0.3, 0);
+                level.sendParticles(net.minecraft.core.particles.ParticleTypes.LAVA, t.getX(), t.getY(0.6), t.getZ(), 6, 0.3, 0.3, 0.3, 0);
+                level.playSound(null, t.blockPosition(), net.minecraft.sounds.SoundEvents.PLAYER_ATTACK_STRONG, net.minecraft.sounds.SoundSource.PLAYERS, 1.2F, 0.8F);
+            });
+        }
+        player.serverLevel().playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.ENDER_DRAGON_GROWL, net.minecraft.sounds.SoundSource.PLAYERS, 0.8F, 1.4F);
+    }
+
+    @Override
+    public int awakenedCooldown() {
+        return 400;
+    }
 }

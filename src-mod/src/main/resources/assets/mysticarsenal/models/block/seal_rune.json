@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "mysticarsenal:block/seal_rune_side",
+    "top": "mysticarsenal:block/seal_rune_top",
+    "bottom": "mysticarsenal:block/seal_rune_side"
+  }
+}

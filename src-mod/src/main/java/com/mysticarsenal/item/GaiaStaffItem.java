@@ -129,4 +129,30 @@ public class GaiaStaffItem extends Item implements MysticWeapon {
         tooltip.add(Component.translatable("item.mysticarsenal.gaia_staff.desc2").withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("tooltip.mysticarsenal.boss_weapon").withStyle(ChatFormatting.DARK_RED));
     }
+
+    @Override
+    public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        // Rung Than: ba vong re cay troi len quanh ban, troi chan moi ke dich
+        net.minecraft.server.level.ServerLevel level = player.serverLevel();
+        double minY = player.getY() - 4, maxY = player.getY() + 2;
+        int ring = 0;
+        for (double r = 2.5; r <= 8.5; r += 2.0, ring++) {
+            int pts = (int) (r * 4);
+            for (int i = 0; i < pts; i++) {
+                float a = (float) (Math.PI * 2 * i / pts);
+                spawnFang(level, player, player.getX() + net.minecraft.util.Mth.cos(a) * r, player.getZ() + net.minecraft.util.Mth.sin(a) * r, minY, maxY, a, ring * 4);
+            }
+        }
+        for (net.minecraft.world.entity.LivingEntity e : com.mysticarsenal.awaken.Skills.enemies(player, 10)) {
+            e.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 80, 4));
+            e.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.POISON, 100, 1));
+        }
+        player.heal(6.0F);
+        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.EVOKER_CAST_SPELL, net.minecraft.sounds.SoundSource.PLAYERS, 1.5F, 0.7F);
+    }
+
+    @Override
+    public int awakenedCooldown() {
+        return 400;
+    }
 }

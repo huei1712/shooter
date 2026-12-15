@@ -1,0 +1,49 @@
+{
+  "variants": {
+    "element=fire,facing=north": {
+      "model": "mysticarsenal:block/trap_turret_fire"
+    },
+    "element=fire,facing=east": {
+      "model": "mysticarsenal:block/trap_turret_fire",
+      "y": 90
+    },
+    "element=fire,facing=south": {
+      "model": "mysticarsenal:block/trap_turret_fire",
+      "y": 180
+    },
+    "element=fire,facing=west": {
+      "model": "mysticarsenal:block/trap_turret_fire",
+      "y": 270
+    },
+    "element=frost,facing=north": {
+      "model": "mysticarsenal:block/trap_turret_frost"
+    },
+    "element=frost,facing=east": {
+      "model": "mysticarsenal:block/trap_turret_frost",
+      "y": 90
+    },
+    "element=frost,facing=south": {
+      "model": "mysticarsenal:block/trap_turret_frost",
+      "y": 180
+    },
+    "element=frost,facing=west": {
+      "model": "mysticarsenal:block/trap_turret_frost",
+      "y": 270
+    },
+    "element=nature,facing=north": {
+      "model": "mysticarsenal:block/trap_turret_nature"
+    },
+    "element=nature,facing=east": {
+      "model": "mysticarsenal:block/trap_turret_nature",
+      "y": 90
+    },
+    "element=nature,facing=south": {
+      "model": "mysticarsenal:block/trap_turret_nature",
+      "y": 180
+    },
+    "element=nature,facing=west": {
+      "model": "mysticarsenal:block/trap_turret_nature",
+      "y": 270
+    }
+  }
+}

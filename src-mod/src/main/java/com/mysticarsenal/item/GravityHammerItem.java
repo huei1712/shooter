@@ -216,4 +216,23 @@ public class GravityHammerItem extends Item implements MysticWeapon {
     public boolean isFoil(ItemStack stack) {
         return Awakening.isAwakened(stack) || super.isFoil(stack);
     }
+
+    @Override
+    public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        // Sup Do Trong Luc: hut moi ke dich trong 14 block ve phia ban roi tu dong dap xuong
+        net.minecraft.server.level.ServerLevel level = player.serverLevel();
+        for (net.minecraft.world.entity.LivingEntity e : com.mysticarsenal.awaken.Skills.enemies(player, 14)) {
+            net.minecraft.world.phys.Vec3 to = player.position().subtract(e.position());
+            e.setDeltaMovement(to.normalize().scale(Math.min(2.2, to.length() * 0.18)).add(0, 0.35, 0));
+            e.hurtMarked = true;
+        }
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.REVERSE_PORTAL, player.getX(), player.getY(1.0), player.getZ(), 200, 7, 1.5, 7, 0.0);
+        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.WARDEN_SONIC_CHARGE, net.minecraft.sounds.SoundSource.PLAYERS, 1.2F, 1.2F);
+        com.mysticarsenal.awaken.Skills.later(14, () -> { if (player.isAlive()) slam(player.serverLevel(), player, 1.0F, 16.0F); });
+    }
+
+    @Override
+    public int awakenedCooldown() {
+        return 400;
+    }
 }

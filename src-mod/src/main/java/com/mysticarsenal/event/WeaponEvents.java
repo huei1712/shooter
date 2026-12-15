@@ -59,7 +59,7 @@ public final class WeaponEvents {
         if (event.getEntity() == player) return;
         ItemStack stack = player.getMainHandItem();
         if (!(stack.getItem() instanceof BloodBladeItem)) return;
-        player.heal(event.getAmount() * 0.4F);
+        player.heal(event.getAmount() * (BloodBladeItem.inFrenzy(player) ? 0.8F : 0.4F));
         BloodBladeItem.feed(stack);
         ServerLevel level = (ServerLevel) player.level();
         Vec3 a = event.getEntity().getBoundingBox().getCenter();

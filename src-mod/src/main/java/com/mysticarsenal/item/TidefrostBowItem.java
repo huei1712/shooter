@@ -65,4 +65,28 @@ public class TidefrostBowItem extends BowItem implements MysticWeapon {
         tooltip.add(Component.translatable("item.mysticarsenal.tidefrost_bow.desc2").withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("tooltip.mysticarsenal.boss_weapon").withStyle(ChatFormatting.DARK_RED));
     }
+
+    @Override
+    public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        // Mua Bang: 24 mui ten bang trut xuong cho dang nham
+        net.minecraft.server.level.ServerLevel level = player.serverLevel();
+        net.minecraft.world.phys.Vec3 target = AimUtil.aimPoint(level, player, 48);
+        for (int i = 0; i < 24; i++) {
+            int k = i;
+            com.mysticarsenal.awaken.Skills.later(i * 2, () -> {
+                com.mysticarsenal.entity.IceArrowEntity a = new com.mysticarsenal.entity.IceArrowEntity(level, player);
+                a.setPos(target.x + level.random.triangle(0, 5), target.y + 18 + level.random.nextDouble() * 4, target.z + level.random.triangle(0, 5));
+                a.shoot(level.random.triangle(0, 0.1), -1, level.random.triangle(0, 0.1), 2.6F, 0.0F);
+                a.setBaseDamage(8.0);
+                a.setNova(3.0F, 8.0F);
+                level.addFreshEntity(a);
+            });
+        }
+        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.AMETHYST_BLOCK_RESONATE, net.minecraft.sounds.SoundSource.PLAYERS, 2.0F, 0.5F);
+    }
+
+    @Override
+    public int awakenedCooldown() {
+        return 400;
+    }
 }

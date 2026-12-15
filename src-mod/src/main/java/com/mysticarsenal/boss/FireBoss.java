@@ -160,7 +160,7 @@ public class FireBoss extends Blaze implements MysticBoss {
     @Override
     protected void dropCustomDeathLoot(DamageSource source, int looting, boolean recentlyHit) {
         super.dropCustomDeathLoot(source, looting, recentlyHit);
-        BossUtil.dropRewards(this, ModItems.INFERNO_GREATSWORD.get(), ModItems.INFERNO_CORE.get());
+        BossUtil.dropRewards(this, ModItems.INFERNO_GREATSWORD.get(), ModItems.INFERNO_CORE.get(), ModItems.FIRE_IMP_STONE.get());
     }
 
     @Override

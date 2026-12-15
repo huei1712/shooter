@@ -245,7 +245,7 @@ public class IceBoss extends AbstractSkeleton implements MysticBoss {
     @Override
     protected void dropCustomDeathLoot(DamageSource source, int looting, boolean recentlyHit) {
         super.dropCustomDeathLoot(source, looting, recentlyHit);
-        BossUtil.dropRewards(this, ModItems.TIDEFROST_BOW.get(), ModItems.FROST_CORE.get());
+        BossUtil.dropRewards(this, ModItems.TIDEFROST_BOW.get(), ModItems.FROST_CORE.get(), ModItems.FROST_FOX_STONE.get());
     }
 
     @Override

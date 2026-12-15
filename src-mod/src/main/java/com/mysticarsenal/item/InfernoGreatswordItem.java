@@ -95,4 +95,35 @@ public class InfernoGreatswordItem extends SwordItem implements MysticWeapon {
         tooltip.add(Component.translatable("item.mysticarsenal.inferno_greatsword.desc2").withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("tooltip.mysticarsenal.boss_weapon").withStyle(ChatFormatting.DARK_RED));
     }
+
+    @Override
+    public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        // Phuong Hoang Tai Sinh: vong lua no quanh ban, hoi mau va mien nhiem lua
+        net.minecraft.server.level.ServerLevel level = player.serverLevel();
+        for (net.minecraft.world.entity.LivingEntity e : com.mysticarsenal.awaken.Skills.enemies(player, 9)) {
+            e.invulnerableTime = 0;
+            e.hurt(player.damageSources().playerAttack(player), 25.0F);
+            e.setSecondsOnFire(10);
+            net.minecraft.world.phys.Vec3 away = e.position().subtract(player.position()).multiply(1, 0, 1).normalize();
+            e.setDeltaMovement(away.x * 1.4, 0.7, away.z * 1.4);
+            e.hurtMarked = true;
+        }
+        player.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, 120, 2));
+        player.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE, 400, 0));
+        for (double r = 1; r <= 9; r += 0.8) {
+            int pts = (int) (r * 8);
+            for (int i = 0; i < pts; i++) {
+                double a = Math.PI * 2 * i / pts;
+                level.sendParticles(net.minecraft.core.particles.ParticleTypes.FLAME, player.getX() + Math.cos(a) * r, player.getY() + 0.3, player.getZ() + Math.sin(a) * r, 1, 0, 0.1, 0, 0.03);
+            }
+        }
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.LAVA, player.getX(), player.getY() + 1, player.getZ(), 40, 3, 0.5, 3, 0);
+        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE, net.minecraft.sounds.SoundSource.PLAYERS, 1.5F, 0.6F);
+        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.BLAZE_SHOOT, net.minecraft.sounds.SoundSource.PLAYERS, 1.5F, 0.4F);
+    }
+
+    @Override
+    public int awakenedCooldown() {
+        return 400;
+    }
 }

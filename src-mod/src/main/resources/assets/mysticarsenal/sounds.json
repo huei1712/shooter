@@ -1,0 +1,43 @@
+{
+  "music.boss_fire": {
+    "category": "music",
+    "sounds": [
+      {
+        "name": "mysticarsenal:music/boss_fire",
+        "stream": true
+      }
+    ]
+  },
+  "music.boss_frost": {
+    "category": "music",
+    "sounds": [
+      {
+        "name": "mysticarsenal:music/boss_frost",
+        "stream": true
+      }
+    ]
+  },
+  "music.boss_nature": {
+    "category": "music",
+    "sounds": [
+      {
+        "name": "mysticarsenal:music/boss_nature",
+        "stream": true
+      }
+    ]
+  },
+  "awaken": {
+    "category": "player",
+    "subtitle": "subtitles.mysticarsenal.awaken",
+    "sounds": [
+      "mysticarsenal:awaken"
+    ]
+  },
+  "seal_open": {
+    "category": "block",
+    "subtitle": "subtitles.mysticarsenal.seal_open",
+    "sounds": [
+      "mysticarsenal:seal_open"
+    ]
+  }
+}

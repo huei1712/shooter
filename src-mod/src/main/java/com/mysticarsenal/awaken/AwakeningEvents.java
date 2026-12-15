@@ -20,7 +20,9 @@ public final class AwakeningEvents {
         if (!(event.getSource().getEntity() instanceof Player player) || player.level().isClientSide) return;
         ItemStack stack = player.getMainHandItem();
         if (!Awakening.isWeapon(stack)) return;
-        event.setAmount(event.getAmount() * Awakening.damageMultiplier(stack));
+        float mult = Awakening.damageMultiplier(stack);
+        if (stack.getItem() instanceof com.mysticarsenal.item.BloodBladeItem && com.mysticarsenal.item.BloodBladeItem.inFrenzy(player)) mult *= 2.0F;
+        event.setAmount(event.getAmount() * mult);
     }
 
     @SubscribeEvent

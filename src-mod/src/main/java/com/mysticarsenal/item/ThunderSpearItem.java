@@ -133,4 +133,33 @@ public class ThunderSpearItem extends Item implements MysticWeapon {
     public boolean isFoil(ItemStack stack) {
         return Awakening.isAwakened(stack) || super.isFoil(stack);
     }
+
+    @Override
+    public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        // Bao Set: trong 5 giay, set danh lien tuc vao ke dich quanh ban
+        for (int i = 0; i < 12; i++) {
+            com.mysticarsenal.awaken.Skills.later(i * 8, () -> {
+                if (!player.isAlive()) return;
+                net.minecraft.server.level.ServerLevel level = player.serverLevel();
+                java.util.List<net.minecraft.world.entity.LivingEntity> list = com.mysticarsenal.awaken.Skills.enemies(player, 18);
+                if (list.isEmpty()) return;
+                net.minecraft.world.entity.LivingEntity t = list.get(level.random.nextInt(list.size()));
+                net.minecraft.world.entity.LightningBolt bolt = net.minecraft.world.entity.EntityType.LIGHTNING_BOLT.create(level);
+                if (bolt != null) {
+                    bolt.moveTo(t.getX(), t.getY(), t.getZ());
+                    bolt.setVisualOnly(true);
+                    level.addFreshEntity(bolt);
+                }
+                t.invulnerableTime = 0;
+                t.hurt(player.damageSources().indirectMagic(player, player), 12.0F);
+                t.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 40, 2));
+            });
+        }
+        player.serverLevel().playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.TRIDENT_THUNDER, net.minecraft.sounds.SoundSource.PLAYERS, 1.5F, 1.0F);
+    }
+
+    @Override
+    public int awakenedCooldown() {
+        return 600;
+    }
 }

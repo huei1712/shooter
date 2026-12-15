@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "mysticarsenal:block/trap_turret_front_fire",
+    "side": "mysticarsenal:block/trap_turret_side",
+    "top": "mysticarsenal:block/trap_turret_side"
+  }
+}

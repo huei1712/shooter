@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "mysticarsenal:block/seal_rune"
+    },
+    "lit=true": {
+      "model": "mysticarsenal:block/seal_rune_lit"
+    }
+  }
+}

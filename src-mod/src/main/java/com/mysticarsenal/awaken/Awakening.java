@@ -63,7 +63,7 @@ public final class Awakening {
         if (after >= MAX_LEVEL) {
             player.displayClientMessage(Component.translatable("msg.mysticarsenal.awakened", stack.getHoverName())
                     .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD), false);
-            level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 1.0F, 1.0F);
+            level.playSound(null, player.getX(), player.getY(), player.getZ(), com.mysticarsenal.ModSounds.AWAKEN.get(), SoundSource.PLAYERS, 1.0F, 1.0F);
             level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BEACON_POWER_SELECT, SoundSource.PLAYERS, 1.0F, 1.4F);
             level.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, player.getX(), player.getY(1.0), player.getZ(), 80, 0.6, 1.0, 0.6, 0.4);
             level.sendParticles(ParticleTypes.END_ROD, player.getX(), player.getY(1.0), player.getZ(), 40, 0.4, 1.0, 0.4, 0.15);

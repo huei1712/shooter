@@ -82,4 +82,23 @@ public class StarfallScepterItem extends Item implements MysticWeapon {
     public boolean isFoil(ItemStack stack) {
         return Awakening.isAwakened(stack) || super.isFoil(stack);
     }
+
+    @Override
+    public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        // Sao Choi: mot thien thach khong lo roi xuong cho dang nham
+        net.minecraft.server.level.ServerLevel level = player.serverLevel();
+        net.minecraft.world.phys.Vec3 target = AimUtil.aimPoint(level, player, 48);
+        net.minecraft.world.phys.Vec3 start = target.add(player.getLookAngle().multiply(1, 0, 1).normalize().scale(-14)).add(0, 34, 0);
+        com.mysticarsenal.entity.MeteorEntity m = new com.mysticarsenal.entity.MeteorEntity(level, player);
+        m.setBig();
+        m.setPos(start);
+        m.setDeltaMovement(target.subtract(start).normalize().scale(1.3));
+        level.addFreshEntity(m);
+        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.ENDER_DRAGON_GROWL, net.minecraft.sounds.SoundSource.PLAYERS, 1.2F, 0.6F);
+    }
+
+    @Override
+    public int awakenedCooldown() {
+        return 400;
+    }
 }

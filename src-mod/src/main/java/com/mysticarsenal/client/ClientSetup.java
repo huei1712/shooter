@@ -29,6 +29,9 @@ public final class ClientSetup {
         event.registerEntityRenderer(ModEntities.FIRE_BOSS.get(), BossRenderers.Fire::new);
         event.registerEntityRenderer(ModEntities.ICE_BOSS.get(), BossRenderers.Ice::new);
         event.registerEntityRenderer(ModEntities.NATURE_BOSS.get(), BossRenderers.Nature::new);
+        event.registerEntityRenderer(ModEntities.FIRE_IMP.get(), PetRenderers.Imp::new);
+        event.registerEntityRenderer(ModEntities.FROST_FOX.get(), PetRenderers.FrostFox::new);
+        event.registerEntityRenderer(ModEntities.SPIRIT_BEE.get(), PetRenderers.Bee::new);
         event.registerEntityRenderer(ModEntities.METEOR.get(), ctx -> new ThrownItemRenderer<>(ctx, 2.6F, true));
     }
 

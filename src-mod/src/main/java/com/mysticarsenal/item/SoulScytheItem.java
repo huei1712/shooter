@@ -92,4 +92,28 @@ public class SoulScytheItem extends SwordItem implements MysticWeapon {
     public boolean isFoil(ItemStack stack) {
         return Awakening.isAwakened(stack) || super.isFoil(stack);
     }
+
+    @Override
+    public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        // Luoi Hai Tu Than: xoay mot vong chem moi ke dich quanh 7 block, hut mau
+        net.minecraft.server.level.ServerLevel level = player.serverLevel();
+        for (net.minecraft.world.entity.LivingEntity e : com.mysticarsenal.awaken.Skills.enemies(player, 7)) {
+            e.invulnerableTime = 0;
+            e.hurt(player.damageSources().playerAttack(player), 22.0F);
+            player.heal(1.5F);
+            level.sendParticles(net.minecraft.core.particles.ParticleTypes.SOUL, e.getX(), e.getY(1.0), e.getZ(), 6, 0.3, 0.4, 0.3, 0.05);
+        }
+        for (int i = 0; i < 24; i++) {
+            double a = Math.PI * 2 * i / 24;
+            level.sendParticles(net.minecraft.core.particles.ParticleTypes.SWEEP_ATTACK, player.getX() + Math.cos(a) * 3.5, player.getY(0.6), player.getZ() + Math.sin(a) * 3.5, 1, 0, 0, 0, 0);
+            level.sendParticles(net.minecraft.core.particles.ParticleTypes.SOUL_FIRE_FLAME, player.getX() + Math.cos(a) * 5, player.getY(0.4), player.getZ() + Math.sin(a) * 5, 2, 0.1, 0.1, 0.1, 0.01);
+        }
+        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.PLAYER_ATTACK_SWEEP, net.minecraft.sounds.SoundSource.PLAYERS, 1.5F, 0.5F);
+        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.SOUL_ESCAPE, net.minecraft.sounds.SoundSource.PLAYERS, 2.0F, 0.6F);
+    }
+
+    @Override
+    public int awakenedCooldown() {
+        return 300;
+    }
 }

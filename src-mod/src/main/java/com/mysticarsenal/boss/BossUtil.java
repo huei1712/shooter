@@ -15,9 +15,10 @@ import java.util.List;
 
 public final class BossUtil {
     /** Roi vu khi boss + 4 loi nguyen to; vat pham phat sang va ton tai lau. */
-    public static void dropRewards(LivingEntity boss, Item weapon, Item core) {
+    public static void dropRewards(LivingEntity boss, Item weapon, Item core, Item petStone) {
         drop(boss, new ItemStack(weapon));
         drop(boss, new ItemStack(core, 4));
+        drop(boss, new ItemStack(petStone));
     }
 
     private static void drop(LivingEntity boss, ItemStack stack) {

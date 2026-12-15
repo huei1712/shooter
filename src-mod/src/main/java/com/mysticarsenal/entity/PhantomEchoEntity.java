@@ -53,6 +53,13 @@ public class PhantomEchoEntity extends Entity {
         faceTarget(target);
     }
 
+    /** Bong ma xuat hien tai vi tri tuy chon (chieu thuc tinh). */
+    public PhantomEchoEntity(Level level, Player owner, LivingEntity target, ItemStack weapon, float damage, Vec3 pos) {
+        this(level, owner, target, weapon, damage);
+        this.moveTo(pos.x, pos.y, pos.z, 0.0F, 0.0F);
+        faceTarget(target);
+    }
+
     @Override
     protected void defineSynchedData() {
         this.entityData.define(OWNER, Optional.empty());

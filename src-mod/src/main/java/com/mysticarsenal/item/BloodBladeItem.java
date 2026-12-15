@@ -25,6 +25,11 @@ import java.util.List;
  */
 public class BloodBladeItem extends SwordItem implements MysticWeapon {
     public static final int HUNGER_LIMIT = 600; // tick (30 giay)
+    public static final String FRENZY_TAG = "mysticarsenal_frenzy";
+
+    public static boolean inFrenzy(net.minecraft.world.entity.player.Player p) {
+        return p.getPersistentData().getLong(FRENZY_TAG) > p.level().getGameTime();
+    }
     private static final String TAG = "Hunger";
 
     public BloodBladeItem(Tier tier, int damage, float speed, Properties props) {
@@ -78,5 +83,28 @@ public class BloodBladeItem extends SwordItem implements MysticWeapon {
     @Override
     public boolean isFoil(ItemStack stack) {
         return Awakening.isAwakened(stack) || super.isFoil(stack);
+    }
+
+    @Override
+    public boolean primarySkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        return false; // vu khi bi dong
+    }
+
+    @Override
+    public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        // Huyet Te: hien 30% mau hien tai, doi lai 10 giay sat thuong x2 va hut mau 80%
+        net.minecraft.server.level.ServerLevel level = player.serverLevel();
+        if (player.getHealth() > 4.0F) player.hurt(player.damageSources().magic(), player.getHealth() * 0.3F);
+        player.getPersistentData().putLong(FRENZY_TAG, level.getGameTime() + 200);
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.DAMAGE_INDICATOR, player.getX(), player.getY(1.0), player.getZ(), 20, 0.5, 0.8, 0.5, 0.1);
+        level.sendParticles(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.8F, 0.0F, 0.05F), 2.0F),
+                player.getX(), player.getY(1.0), player.getZ(), 60, 0.8, 1.0, 0.8, 0.0);
+        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.WARDEN_HEARTBEAT, net.minecraft.sounds.SoundSource.PLAYERS, 2.0F, 0.7F);
+        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.WITHER_SPAWN, net.minecraft.sounds.SoundSource.PLAYERS, 0.4F, 1.8F);
+    }
+
+    @Override
+    public int awakenedCooldown() {
+        return 500;
     }
 }
