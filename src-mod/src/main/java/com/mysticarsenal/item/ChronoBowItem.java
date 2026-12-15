@@ -29,7 +29,7 @@ import java.util.List;
  * Ngoi (Shift) + chuot phai de tha tat ca cung luc.
  */
 public class ChronoBowItem extends BowItem implements MysticWeapon {
-    public static final int MAX_FROZEN = 10;
+    public static final int MAX_FROZEN = 6;
 
     public ChronoBowItem(Properties props) {
         super(props);
@@ -98,37 +98,32 @@ public class ChronoBowItem extends BowItem implements MysticWeapon {
         return Awakening.isAwakened(stack) || super.isFoil(stack);
     }
 
-    @Override
-    public boolean primarySkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+    /** Tha moi mui ten dang treo ve cho ngam (phim G, hoac Shift + chuot phai). */
+    public boolean releaseFrozen(net.minecraft.world.entity.player.Player player, ItemStack stack) {
         List<ChronoArrowEntity> frozen = ChronoArrowEntity.findFrozen(player);
-        if (frozen.isEmpty() || player.getCooldowns().isOnCooldown(this)) return false;
+        if (frozen.isEmpty()) return false;
         Vec3 target = aimPoint(player.level(), player);
         for (ChronoArrowEntity arrow : frozen) arrow.release(target);
-        player.getCooldowns().addCooldown(this, Awakening.cd(stack, 10));
         return true;
     }
 
     @Override
+    public boolean gSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        return releaseFrozen(player, stack);
+    }
+
+    @Override
+    public int gCooldown() {
+        return 20;
+    }
+
+    @Override
     public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
-        // Ngung Dong Thoi Gian: moi ke dich trong 16 block dung yen 5 giay
-        net.minecraft.server.level.ServerLevel level = player.serverLevel();
-        for (net.minecraft.world.entity.LivingEntity e : com.mysticarsenal.awaken.Skills.enemies(player, 16)) {
-            e.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 100, 127, false, false));
-            e.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WEAKNESS, 100, 127, false, false));
-            e.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.GLOWING, 100, 0, false, false));
-            e.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
-            e.hurtMarked = true;
-            level.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD, e.getX(), e.getY(1.0), e.getZ(), 12, 0.4, 0.6, 0.4, 0.0);
-        }
-        for (int i = 0; i < 60; i++) {
-            double a = Math.PI * 2 * i / 60;
-            level.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD, player.getX() + Math.cos(a) * 6, player.getY() + 0.2, player.getZ() + Math.sin(a) * 6, 1, 0, 0.05, 0, 0.0);
-        }
-        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.BELL_RESONATE, net.minecraft.sounds.SoundSource.PLAYERS, 2.0F, 0.6F);
+        com.mysticarsenal.awaken.PvpSkills.chronoR(player, stack);
     }
 
     @Override
     public int awakenedCooldown() {
-        return 600;
+        return 800;
     }
 }

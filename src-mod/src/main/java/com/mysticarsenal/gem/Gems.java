@@ -69,17 +69,18 @@ public final class Gems {
         if (gems.isEmpty()) return;
         ServerLevel level = (ServerLevel) player.level();
         float amount = event.getAmount();
+        boolean pvp = target instanceof Player;
         for (GemType g : gems) {
             switch (g) {
-                case BLOOD -> player.heal(amount * 0.10F);
-                case EMBER -> target.setSecondsOnFire(4);
+                case BLOOD -> player.heal(amount * (pvp ? 0.05F : 0.10F));
+                case EMBER -> target.setSecondsOnFire(pvp ? 2 : 4);
                 case FROST -> {
                     target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1));
                     target.setTicksFrozen(Math.min(target.getTicksFrozen() + 60, 300));
                 }
                 case STORM -> {
                     if (level.random.nextFloat() < 0.2F) {
-                        amount += 8.0F;
+                        amount += pvp ? 4.0F : 8.0F;
                         level.sendParticles(ParticleTypes.ELECTRIC_SPARK, target.getX(), target.getY(1.0), target.getZ(), 20, 0.3, 0.6, 0.3, 0.2);
                         level.playSound(null, target.blockPosition(), SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.PLAYERS, 0.6F, 1.6F);
                     }
@@ -87,7 +88,7 @@ public final class Gems {
                 case VENOM -> target.addEffect(new MobEffectInstance(MobEffects.POISON, 80, 1));
                 case FURY -> {
                     if (level.random.nextFloat() < 0.15F) {
-                        amount *= 1.8F;
+                        amount *= pvp ? 1.4F : 1.8F;
                         level.sendParticles(ParticleTypes.CRIT, target.getX(), target.getY(1.0), target.getZ(), 25, 0.4, 0.6, 0.4, 0.3);
                     }
                 }

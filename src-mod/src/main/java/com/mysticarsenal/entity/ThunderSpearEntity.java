@@ -33,8 +33,8 @@ import java.util.List;
 
 /** Giao Sam Set khi bay. Trung muc tieu: goi set + set lan; sau do tu bay ve chu. */
 public class ThunderSpearEntity extends AbstractArrow {
-    private static final float HIT_DAMAGE = 15.0F;
-    private static final float CHAIN_DAMAGE = 9.0F;
+    private static final float HIT_DAMAGE = 12.0F;
+    private static final float CHAIN_DAMAGE = 5.0F;
 
     private ItemStack spearItem = ItemStack.EMPTY;
     private boolean dealtDamage;
@@ -130,22 +130,21 @@ public class ThunderSpearEntity extends AbstractArrow {
             bolt.setVisualOnly(true);
             level.addFreshEntity(bolt);
         }
-        int maxChain = level.isRainingAt(first.blockPosition()) || level.isThundering() ? 10 : 5;
+        int maxChain = level.isRainingAt(first.blockPosition()) || level.isThundering() ? 4 : 2;
         List<Entity> struck = new ArrayList<>();
         struck.add(first);
         Entity from = first;
         for (int i = 0; i < maxChain; i++) {
             Entity src = from;
-            LivingEntity next = level.getEntitiesOfClass(LivingEntity.class, src.getBoundingBox().inflate(9.0),
+            LivingEntity next = level.getEntitiesOfClass(LivingEntity.class, src.getBoundingBox().inflate(6.0),
                             e -> e.isAlive() && !struck.contains(e) && e != owner && !(e instanceof ArmorStand)
-                                    && !(e instanceof TamableAnimal t && owner instanceof LivingEntity o && t.isOwnedBy(o))
-                                    && !(e instanceof Player && owner instanceof Player))
+                                    && (owner instanceof Player pl ? com.mysticarsenal.awaken.Skills.isTarget(pl, e) : true))
                     .stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(src))).orElse(null);
             if (next == null) break;
             sparkLine(level, src.getBoundingBox().getCenter(), next.getBoundingBox().getCenter());
             next.hurt(this.damageSources().indirectMagic(this, owner), CHAIN_DAMAGE);
-            next.addEffect(new MobEffectInstance(MobEffects.GLOWING, 40, 0));
-            next.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 1));
+            next.addEffect(new MobEffectInstance(MobEffects.GLOWING, 20, 0));
+            next.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, 1));
             struck.add(next);
             from = next;
         }

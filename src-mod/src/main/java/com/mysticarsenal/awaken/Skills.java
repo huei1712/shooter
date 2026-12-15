@@ -55,18 +55,28 @@ public final class Skills {
         }
     }
 
-    /** Ke dich: quai hung du, hoac sinh vat dang nham vao nguoi choi. Khong tinh thu cung, nguoi choi, giá giap. */
-    public static boolean isEnemy(Player player, LivingEntity e) {
-        if (e == player || !e.isAlive() || e instanceof Player || e instanceof ArmorStand) return false;
+    /**
+     * Muc tieu hop le cho chieu (dung cho ca PvE va PvP):
+     * quai hung du, sinh vat dang nham vao nguoi choi, va nguoi choi khac khi duoc phep danh nhau
+     * (server bat PvP, khong cung doi). Khong tinh ban than, thu cung cua minh, dan lang, dong vat hien lanh.
+     */
+    public static boolean isTarget(Player player, LivingEntity e) {
+        if (e == player || !e.isAlive() || e instanceof ArmorStand || e.isSpectator()) return false;
         if (e instanceof TamableAnimal t && t.isOwnedBy(player)) return false;
         if (e instanceof ElementPet pet && player.getUUID().equals(pet.getOwnerId())) return false;
+        if (player.isAlliedTo(e)) return false;
+        if (e instanceof Player other) return !other.isCreative() && player.canHarmPlayer(other);
         return e instanceof Enemy || (e instanceof Mob m && m.getTarget() == player);
+    }
+
+    public static boolean isEnemy(Player player, LivingEntity e) {
+        return isTarget(player, e);
     }
 
     public static List<LivingEntity> enemies(Player player, double radius) {
         Vec3 c = player.position();
         List<LivingEntity> list = player.level().getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(radius),
-                e -> isEnemy(player, e) && e.distanceToSqr(c) <= radius * radius);
+                e -> isTarget(player, e) && e.distanceToSqr(c) <= radius * radius);
         list.sort(Comparator.comparingDouble(e -> e.distanceToSqr(c)));
         return list;
     }

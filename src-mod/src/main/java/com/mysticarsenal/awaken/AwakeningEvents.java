@@ -21,7 +21,10 @@ public final class AwakeningEvents {
         ItemStack stack = player.getMainHandItem();
         if (!Awakening.isWeapon(stack)) return;
         float mult = Awakening.damageMultiplier(stack);
-        if (stack.getItem() instanceof com.mysticarsenal.item.BloodBladeItem && com.mysticarsenal.item.BloodBladeItem.inFrenzy(player)) mult *= 2.0F;
+        // PvP: phan thuong thuc tinh chi tinh mot nua khi danh nguoi choi
+        if (event.getEntity() instanceof Player) mult = 1.0F + (mult - 1.0F) * 0.5F;
+        if (stack.getItem() instanceof com.mysticarsenal.item.BloodBladeItem && com.mysticarsenal.item.BloodBladeItem.inFrenzy(player)) mult *= 1.4F;
+        if (PvpSkills.isMarkedBy(event.getEntity(), player)) mult *= 1.25F;
         event.setAmount(event.getAmount() * mult);
     }
 

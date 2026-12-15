@@ -23,7 +23,7 @@ import java.util.Comparator;
 /** Linh hon bay ra tu Luoi Hai: bay vong ra ngoai roi tu dong duoi theo quai. Xuyen qua tuong. */
 public class SoulWispEntity extends Projectile {
     private static final EntityDataAccessor<Integer> TARGET = SynchedEntityData.defineId(SoulWispEntity.class, EntityDataSerializers.INT);
-    private static final float DAMAGE = 10.0F;
+    private static final float DAMAGE = 5.0F;
     private static final double SPEED = 0.85;
     private static final int LIFETIME = 140;
 
@@ -88,14 +88,15 @@ public class SoulWispEntity extends Projectile {
     private void retarget() {
         Entity owner = this.getOwner();
         this.level().getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(16),
-                        e -> e.isAlive() && e != owner && e instanceof Enemy)
+                        e -> owner instanceof net.minecraft.world.entity.player.Player pl ? com.mysticarsenal.awaken.Skills.isTarget(pl, e) : e.isAlive() && e != owner && e instanceof Enemy)
                 .stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(this)))
                 .ifPresent(e -> this.entityData.set(TARGET, e.getId()));
     }
 
     @Override
     protected boolean canHitEntity(Entity entity) {
-        return entity instanceof LivingEntity && entity != this.getOwner() && entity.isAlive() && !entity.isSpectator();
+        return entity instanceof LivingEntity le && entity != this.getOwner() && entity.isAlive() && !entity.isSpectator()
+                && !(this.getOwner() instanceof net.minecraft.world.entity.player.Player pl && !com.mysticarsenal.awaken.Skills.isTarget(pl, le));
     }
 
     @Override

@@ -21,7 +21,7 @@ import java.util.Arrays;
 /** Cu luot cua Long Nha Dao: chem va dot moi quai tren duong luot. */
 @Mod.EventBusSubscriber(modid = MysticArsenal.MODID)
 public final class DashEvents {
-    private static final float DASH_DAMAGE = 20.0F;
+    private static final float DASH_DAMAGE = 10.0F;
 
     @SubscribeEvent
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
@@ -41,12 +41,10 @@ public final class DashEvents {
         ServerLevel level = (ServerLevel) player.level();
         int[] hit = tag.getIntArray("hit");
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(1.8),
-                e -> e != player && e.isAlive() && !(e instanceof ArmorStand) && !player.isAlliedTo(e)
-                        && !(e instanceof TamableAnimal t && t.isOwnedBy(player)))) {
+                e -> com.mysticarsenal.awaken.Skills.isTarget(player, e))) {
             if (Arrays.stream(hit).anyMatch(id -> id == e.getId())) continue;
-            e.invulnerableTime = 0;
             e.hurt(player.damageSources().playerAttack(player), DASH_DAMAGE);
-            e.setSecondsOnFire(8);
+            e.setSecondsOnFire(4);
             Vec3 side = e.position().subtract(player.position()).multiply(1, 0, 1);
             side = side.lengthSqr() < 1.0E-4 ? Vec3.ZERO : side.normalize();
             e.setDeltaMovement(side.x * 0.6, 0.4, side.z * 0.6);

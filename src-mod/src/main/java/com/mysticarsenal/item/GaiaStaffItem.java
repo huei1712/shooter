@@ -63,13 +63,8 @@ public class GaiaStaffItem extends Item implements MysticWeapon {
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (level instanceof ServerLevel server) {
-            if (player.isShiftKeyDown()) {
-                bloom(server, player);
-                player.getCooldowns().addCooldown(this, Awakening.cd(stack, 400));
-            } else {
-                roots(server, player);
-                player.getCooldowns().addCooldown(this, Awakening.cd(stack, 35));
-            }
+            roots(server, player);
+            player.getCooldowns().addCooldown(this, Awakening.cd(stack, 60));
             stack.hurtAndBreak(2, player, p -> p.broadcastBreakEvent(hand));
         }
         player.swing(hand);
@@ -102,21 +97,6 @@ public class GaiaStaffItem extends Item implements MysticWeapon {
         }
     }
 
-    private void bloom(ServerLevel level, Player player) {
-        for (Player p : level.getEntitiesOfClass(Player.class, player.getBoundingBox().inflate(8), Player::isAlive)) {
-            p.heal(p == player ? 10.0F : 6.0F);
-            p.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 200, 1));
-            p.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 400, 1));
-            level.sendParticles(ParticleTypes.HEART, p.getX(), p.getY(1.2), p.getZ(), 6, 0.4, 0.3, 0.4, 0);
-        }
-        for (int i = 0; i < 40; i++) {
-            double a = Math.PI * 2 * i / 40;
-            level.sendParticles(ParticleTypes.SPORE_BLOSSOM_AIR, player.getX() + Math.cos(a) * 3, player.getY() + 0.3, player.getZ() + Math.sin(a) * 3, 2, 0.2, 0.3, 0.2, 0);
-            level.sendParticles(ParticleTypes.HAPPY_VILLAGER, player.getX() + Math.cos(a) * 2, player.getY() + 0.5, player.getZ() + Math.sin(a) * 2, 1, 0.2, 0.5, 0.2, 0);
-        }
-        level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.FLOWERING_AZALEA_PLACE, SoundSource.PLAYERS, 2.0F, 0.8F);
-        level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.6F, 1.8F);
-    }
 
     @Override
     public boolean isFoil(ItemStack stack) {
@@ -131,28 +111,22 @@ public class GaiaStaffItem extends Item implements MysticWeapon {
     }
 
     @Override
+    public boolean gSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        return com.mysticarsenal.awaken.PvpSkills.gaiaG(player, stack);
+    }
+
+    @Override
+    public int gCooldown() {
+        return 500;
+    }
+
+    @Override
     public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
-        // Rung Than: ba vong re cay troi len quanh ban, troi chan moi ke dich
-        net.minecraft.server.level.ServerLevel level = player.serverLevel();
-        double minY = player.getY() - 4, maxY = player.getY() + 2;
-        int ring = 0;
-        for (double r = 2.5; r <= 8.5; r += 2.0, ring++) {
-            int pts = (int) (r * 4);
-            for (int i = 0; i < pts; i++) {
-                float a = (float) (Math.PI * 2 * i / pts);
-                spawnFang(level, player, player.getX() + net.minecraft.util.Mth.cos(a) * r, player.getZ() + net.minecraft.util.Mth.sin(a) * r, minY, maxY, a, ring * 4);
-            }
-        }
-        for (net.minecraft.world.entity.LivingEntity e : com.mysticarsenal.awaken.Skills.enemies(player, 10)) {
-            e.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 80, 4));
-            e.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.POISON, 100, 1));
-        }
-        player.heal(6.0F);
-        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.EVOKER_CAST_SPELL, net.minecraft.sounds.SoundSource.PLAYERS, 1.5F, 0.7F);
+        com.mysticarsenal.awaken.PvpSkills.gaiaR(player, stack);
     }
 
     @Override
     public int awakenedCooldown() {
-        return 400;
+        return 700;
     }
 }

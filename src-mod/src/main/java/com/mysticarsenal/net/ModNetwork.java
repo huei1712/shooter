@@ -25,6 +25,8 @@ public final class ModNetwork {
 
     public static final String ALT_CD = "MysticAltCd";
     public static final String ALT_CD_TOTAL = "MysticAltCdTotal";
+    public static final String G_CD = "MysticGCd";
+    public static final String G_CD_TOTAL = "MysticGCdTotal";
 
     public record SkillPacket(int which) {
         public static void encode(SkillPacket p, FriendlyByteBuf buf) {
@@ -47,33 +49,38 @@ public final class ModNetwork {
                 .consumerMainThread(SkillPacket::handle).add();
     }
 
-    /** which = 0: chieu chinh (G), 1: chieu thuc tinh (R). */
+    /** which = 0: phim G, 1: phim R (chieu thuc tinh). Moi phim co hoi chieu rieng luu trong vu khi. */
     public static void useSkill(ServerPlayer player, int which) {
         ItemStack stack = player.getMainHandItem();
         if (!(stack.getItem() instanceof MysticWeapon weapon)) return;
-        if (which == 0) {
-            if (!weapon.primarySkill(player, stack) && !player.getCooldowns().isOnCooldown(stack.getItem())) {
-                player.displayClientMessage(Component.translatable("msg.mysticarsenal.no_active").withStyle(ChatFormatting.GRAY), true);
-            }
-            return;
-        }
-        if (!Awakening.isAwakened(stack)) {
+        if (which == 1 && !Awakening.isAwakened(stack)) {
             player.displayClientMessage(Component.translatable("msg.mysticarsenal.need_awaken", Awakening.level(stack))
                     .withStyle(ChatFormatting.GRAY), true);
             return;
         }
+        String key = which == 0 ? G_CD : ALT_CD;
+        String totalKey = which == 0 ? G_CD_TOTAL : ALT_CD_TOTAL;
         long now = player.level().getGameTime();
-        long ready = stack.getOrCreateTag().getLong(ALT_CD);
+        long ready = stack.getOrCreateTag().getLong(key);
         if (ready > now) {
-            player.displayClientMessage(Component.translatable("msg.mysticarsenal.alt_cooldown", (ready - now + 19) / 20)
-                    .withStyle(ChatFormatting.GRAY), true);
+            player.displayClientMessage(Component.translatable(which == 0 ? "msg.mysticarsenal.g_cooldown" : "msg.mysticarsenal.alt_cooldown",
+                    (ready - now + 19) / 20).withStyle(ChatFormatting.GRAY), true);
             return;
         }
-        int cd = weapon.awakenedCooldown();
-        stack.getOrCreateTag().putLong(ALT_CD, now + cd);
-        stack.getOrCreateTag().putInt(ALT_CD_TOTAL, cd);
+        boolean used;
+        if (which == 0) {
+            used = weapon.gSkill(player, stack);
+            if (!used) {
+                player.displayClientMessage(Component.translatable("msg.mysticarsenal.no_target").withStyle(ChatFormatting.GRAY), true);
+                return;
+            }
+        } else {
+            weapon.awakenedSkill(player, stack);
+        }
+        int cd = Awakening.cd(stack, which == 0 ? weapon.gCooldown() : weapon.awakenedCooldown());
+        stack.getOrCreateTag().putLong(key, now + cd);
+        stack.getOrCreateTag().putInt(totalKey, cd);
         player.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
-        weapon.awakenedSkill(player, stack);
     }
 
     private ModNetwork() {}

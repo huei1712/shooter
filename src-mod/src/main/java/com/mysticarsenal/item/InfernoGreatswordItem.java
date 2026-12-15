@@ -29,7 +29,7 @@ import java.util.List;
 
 /** Hoa Nguc Dai Kiem (boss Hoa Vuong): chem dot chay; chuot phai phun song lua hinh non; cam tren tay mien nhiem lua. */
 public class InfernoGreatswordItem extends SwordItem implements MysticWeapon {
-    public static final int COOLDOWN = 100;
+    public static final int COOLDOWN = 200;
 
     public InfernoGreatswordItem(Tier tier, int damage, float speed, Properties props) {
         super(tier, damage, speed, props);
@@ -54,15 +54,13 @@ public class InfernoGreatswordItem extends SwordItem implements MysticWeapon {
         if (level instanceof ServerLevel server) {
             Vec3 eye = player.getEyePosition();
             Vec3 look = player.getLookAngle();
-            double range = 11, cos = Math.cos(Math.toRadians(38));
+            double range = 9, cos = Math.cos(Math.toRadians(38));
             for (LivingEntity e : server.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(range),
-                    e -> e != player && e.isAlive() && !(e instanceof ArmorStand) && !player.isAlliedTo(e)
-                            && !(e instanceof TamableAnimal t && t.isOwnedBy(player)))) {
+                    e -> com.mysticarsenal.awaken.Skills.isTarget(player, e))) {
                 Vec3 to = e.getBoundingBox().getCenter().subtract(eye);
                 if (to.length() > range || to.normalize().dot(look) < cos) continue;
-                e.invulnerableTime = 0;
-                e.hurt(player.damageSources().playerAttack(player), 20.0F);
-                e.setSecondsOnFire(10);
+                e.hurt(player.damageSources().playerAttack(player), 12.0F);
+                e.setSecondsOnFire(6);
                 e.setDeltaMovement(e.getDeltaMovement().add(look.x * 0.9, 0.35, look.z * 0.9));
                 e.hurtMarked = true;
             }
@@ -97,33 +95,22 @@ public class InfernoGreatswordItem extends SwordItem implements MysticWeapon {
     }
 
     @Override
+    public boolean gSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        return com.mysticarsenal.awaken.PvpSkills.infernoG(player, stack);
+    }
+
+    @Override
+    public int gCooldown() {
+        return 400;
+    }
+
+    @Override
     public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
-        // Phuong Hoang Tai Sinh: vong lua no quanh ban, hoi mau va mien nhiem lua
-        net.minecraft.server.level.ServerLevel level = player.serverLevel();
-        for (net.minecraft.world.entity.LivingEntity e : com.mysticarsenal.awaken.Skills.enemies(player, 9)) {
-            e.invulnerableTime = 0;
-            e.hurt(player.damageSources().playerAttack(player), 25.0F);
-            e.setSecondsOnFire(10);
-            net.minecraft.world.phys.Vec3 away = e.position().subtract(player.position()).multiply(1, 0, 1).normalize();
-            e.setDeltaMovement(away.x * 1.4, 0.7, away.z * 1.4);
-            e.hurtMarked = true;
-        }
-        player.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, 120, 2));
-        player.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE, 400, 0));
-        for (double r = 1; r <= 9; r += 0.8) {
-            int pts = (int) (r * 8);
-            for (int i = 0; i < pts; i++) {
-                double a = Math.PI * 2 * i / pts;
-                level.sendParticles(net.minecraft.core.particles.ParticleTypes.FLAME, player.getX() + Math.cos(a) * r, player.getY() + 0.3, player.getZ() + Math.sin(a) * r, 1, 0, 0.1, 0, 0.03);
-            }
-        }
-        level.sendParticles(net.minecraft.core.particles.ParticleTypes.LAVA, player.getX(), player.getY() + 1, player.getZ(), 40, 3, 0.5, 3, 0);
-        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE, net.minecraft.sounds.SoundSource.PLAYERS, 1.5F, 0.6F);
-        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.BLAZE_SHOOT, net.minecraft.sounds.SoundSource.PLAYERS, 1.5F, 0.4F);
+        com.mysticarsenal.awaken.PvpSkills.infernoR(player, stack);
     }
 
     @Override
     public int awakenedCooldown() {
-        return 400;
+        return 800;
     }
 }

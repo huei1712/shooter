@@ -22,15 +22,15 @@ import net.minecraft.world.phys.Vec3;
 
 /** Thien thach cua Quyen Truong Sao Bang. Roi thang, cham dat thi no (khong pha khoi). */
 public class MeteorEntity extends Projectile implements ItemSupplier {
-    private float damage = 18.0F;
-    private double radius = 4.2;
+    private float damage = 7.0F;
+    private double radius = 3.0;
     private boolean big;
 
     /** Sao choi khong lo (chieu thuc tinh cua Quyen Truong). */
     public void setBig() {
         this.big = true;
-        this.damage = 45.0F;
-        this.radius = 8.0;
+        this.damage = 24.0F;
+        this.radius = 6.0;
     }
 
     public MeteorEntity(EntityType<? extends MeteorEntity> type, Level level) {
@@ -90,13 +90,12 @@ public class MeteorEntity extends Projectile implements ItemSupplier {
         Entity owner = this.getOwner();
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(radius),
                 e -> e.isAlive() && e != owner && !(e instanceof ArmorStand)
-                        && !(e instanceof Player && owner instanceof Player)
-                        && !(e instanceof TamableAnimal t && owner instanceof LivingEntity o && t.isOwnedBy(o))
+                        && (owner instanceof Player pl ? com.mysticarsenal.awaken.Skills.isTarget(pl, e) : !(e instanceof com.mysticarsenal.boss.MysticBoss))
                         && e.distanceToSqr(c) <= radius * radius)) {
             double falloff = 1.0 - Math.sqrt(e.distanceToSqr(c)) / (radius + 1) * 0.5;
             e.invulnerableTime = 0;
             e.hurt(this.damageSources().fireball(null, owner), (float) (damage * falloff));
-            e.setSecondsOnFire(5);
+            e.setSecondsOnFire(3);
             Vec3 away = e.position().subtract(c).multiply(1, 0, 1);
             away = away.lengthSqr() < 1.0E-4 ? Vec3.ZERO : away.normalize();
             e.setDeltaMovement(e.getDeltaMovement().add(away.x * 0.6, 0.45, away.z * 0.6));

@@ -27,7 +27,9 @@ public final class AwakeningTooltip {
         }
         event.getToolTip().add(1, line);
         String id = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem()).getPath();
-        event.getToolTip().add(2, Component.translatable("tooltip.mysticarsenal.skill_r",
+        event.getToolTip().add(2, Component.translatable("tooltip.mysticarsenal.skill_g",
+                Component.translatable("gskill.mysticarsenal." + id)).withStyle(ChatFormatting.AQUA));
+        event.getToolTip().add(3, Component.translatable("tooltip.mysticarsenal.skill_r",
                         Component.translatable("skill.mysticarsenal." + id))
                 .withStyle(lvl >= Awakening.MAX_LEVEL ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.DARK_GRAY));
         java.util.List<com.mysticarsenal.gem.GemType> gems = com.mysticarsenal.gem.Gems.list(stack);
@@ -40,7 +42,7 @@ public final class AwakeningTooltip {
         event.getToolTip().add(event.getToolTip().size(), gemLine);
         int bonus = Math.round((Awakening.damageMultiplier(stack) - 1) * 100);
         if (bonus > 0) {
-            event.getToolTip().add(3, Component.translatable("tooltip.mysticarsenal.bonus", bonus).withStyle(ChatFormatting.GRAY));
+            event.getToolTip().add(4, Component.translatable("tooltip.mysticarsenal.bonus", bonus).withStyle(ChatFormatting.GRAY));
         }
     }
 

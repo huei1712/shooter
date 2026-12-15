@@ -28,8 +28,8 @@ import java.util.List;
 
 /** Quyen Truong Sao Bang: chuot phai goi mua thien thach xuong cho dang nham. */
 public class StarfallScepterItem extends Item implements MysticWeapon {
-    public static final int METEORS = 12;
-    public static final int COOLDOWN = 160;
+    public static final int METEORS = 8;
+    public static final int COOLDOWN = 280;
     private final Multimap<Attribute, AttributeModifier> modifiers;
 
     public StarfallScepterItem(Properties props) {
@@ -84,21 +84,22 @@ public class StarfallScepterItem extends Item implements MysticWeapon {
     }
 
     @Override
+    public boolean gSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        return com.mysticarsenal.awaken.PvpSkills.starfallG(player, stack);
+    }
+
+    @Override
+    public int gCooldown() {
+        return 80;
+    }
+
+    @Override
     public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
-        // Sao Choi: mot thien thach khong lo roi xuong cho dang nham
-        net.minecraft.server.level.ServerLevel level = player.serverLevel();
-        net.minecraft.world.phys.Vec3 target = AimUtil.aimPoint(level, player, 48);
-        net.minecraft.world.phys.Vec3 start = target.add(player.getLookAngle().multiply(1, 0, 1).normalize().scale(-14)).add(0, 34, 0);
-        com.mysticarsenal.entity.MeteorEntity m = new com.mysticarsenal.entity.MeteorEntity(level, player);
-        m.setBig();
-        m.setPos(start);
-        m.setDeltaMovement(target.subtract(start).normalize().scale(1.3));
-        level.addFreshEntity(m);
-        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.ENDER_DRAGON_GROWL, net.minecraft.sounds.SoundSource.PLAYERS, 1.2F, 0.6F);
+        com.mysticarsenal.awaken.PvpSkills.starfallR(player, stack);
     }
 
     @Override
     public int awakenedCooldown() {
-        return 400;
+        return 800;
     }
 }

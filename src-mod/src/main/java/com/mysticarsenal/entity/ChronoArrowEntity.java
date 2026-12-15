@@ -160,8 +160,8 @@ public class ChronoArrowEntity extends AbstractArrow {
         this.setNoGravity(false);
         this.setDeltaMovement(vel);
         this.shootFacing(vel);
-        this.setBaseDamage(getBaseDamage() * 2.5);
-        this.setPierceLevel((byte) 3);
+        this.setBaseDamage(getBaseDamage() * 1.6);
+        this.setPierceLevel((byte) 1);
         this.setCritArrow(true);
         this.hasImpulse = true;
         level().playSound(null, getX(), getY(), getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.5F, 0.7F);

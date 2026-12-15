@@ -22,7 +22,7 @@ import java.util.List;
 
 /** Kiem Hu Khong: chuot phai tao ho den o cho dang nham, hut quai vao roi no tung. */
 public class VoidBladeItem extends SwordItem implements MysticWeapon {
-    public static final int COOLDOWN = 200;
+    public static final int COOLDOWN = 360;
 
     public VoidBladeItem(Tier tier, int damage, float speed, Properties props) {
         super(tier, damage, speed, props);
@@ -55,36 +55,22 @@ public class VoidBladeItem extends SwordItem implements MysticWeapon {
     }
 
     @Override
+    public boolean gSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        return com.mysticarsenal.awaken.PvpSkills.voidG(player, stack);
+    }
+
+    @Override
+    public int gCooldown() {
+        return 200;
+    }
+
+    @Override
     public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
-        // Hu Vo Tram: xe khong gian lao toi 12 block, chem moi ke dich tren duong
-        net.minecraft.server.level.ServerLevel level = player.serverLevel();
-        net.minecraft.world.phys.Vec3 start = player.position();
-        net.minecraft.world.phys.Vec3 look = player.getLookAngle();
-        net.minecraft.world.phys.BlockHitResult hit = level.clip(new net.minecraft.world.level.ClipContext(player.getEyePosition(),
-                player.getEyePosition().add(look.scale(12)), net.minecraft.world.level.ClipContext.Block.COLLIDER,
-                net.minecraft.world.level.ClipContext.Fluid.NONE, player));
-        net.minecraft.world.phys.Vec3 end = hit.getLocation().subtract(look.scale(0.8)).subtract(0, player.getEyeHeight(), 0);
-        for (net.minecraft.world.entity.LivingEntity e : com.mysticarsenal.awaken.Skills.enemies(player, 14)) {
-            net.minecraft.world.phys.Vec3 p = e.position().add(0, e.getBbHeight() / 2, 0);
-            net.minecraft.world.phys.Vec3 seg = end.subtract(start);
-            double f = Math.max(0, Math.min(1, p.subtract(start).dot(seg) / Math.max(seg.lengthSqr(), 1.0E-4)));
-            if (start.add(seg.scale(f)).distanceTo(p) < 2.2) {
-                e.invulnerableTime = 0;
-                e.hurt(player.damageSources().playerAttack(player), 28.0F);
-                level.sendParticles(net.minecraft.core.particles.ParticleTypes.SWEEP_ATTACK, p.x, p.y, p.z, 1, 0, 0, 0, 0);
-            }
-        }
-        for (int i = 0; i <= 20; i++) {
-            net.minecraft.world.phys.Vec3 p = start.add(end.subtract(start).scale(i / 20.0)).add(0, 1, 0);
-            level.sendParticles(net.minecraft.core.particles.ParticleTypes.REVERSE_PORTAL, p.x, p.y, p.z, 6, 0.2, 0.4, 0.2, 0.02);
-        }
-        player.teleportTo(end.x, end.y, end.z);
-        player.resetFallDistance();
-        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.ENDERMAN_TELEPORT, net.minecraft.sounds.SoundSource.PLAYERS, 1.5F, 0.6F);
+        com.mysticarsenal.awaken.PvpSkills.voidR(player, stack);
     }
 
     @Override
     public int awakenedCooldown() {
-        return 300;
+        return 600;
     }
 }

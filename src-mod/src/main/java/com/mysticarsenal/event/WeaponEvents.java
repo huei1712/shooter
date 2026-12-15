@@ -38,8 +38,9 @@ public final class WeaponEvents {
         LivingEntity victim = event.getEntity();
         int souls = SoulScytheItem.getSouls(stack);
         if (souls >= SoulScytheItem.MAX_SOULS) return;
-        SoulScytheItem.setSouls(stack, souls + 1);
-        player.displayClientMessage(Component.translatable("msg.mysticarsenal.souls", souls + 1, SoulScytheItem.MAX_SOULS)
+        int gain = victim instanceof Player ? 3 : 1;
+        SoulScytheItem.setSouls(stack, souls + gain);
+        player.displayClientMessage(Component.translatable("msg.mysticarsenal.souls", Math.min(souls + gain, SoulScytheItem.MAX_SOULS), SoulScytheItem.MAX_SOULS)
                 .withStyle(ChatFormatting.AQUA), true);
         ServerLevel level = (ServerLevel) player.level();
         Vec3 a = victim.getBoundingBox().getCenter();
@@ -59,7 +60,9 @@ public final class WeaponEvents {
         if (event.getEntity() == player) return;
         ItemStack stack = player.getMainHandItem();
         if (!(stack.getItem() instanceof BloodBladeItem)) return;
-        player.heal(event.getAmount() * (BloodBladeItem.inFrenzy(player) ? 0.8F : 0.4F));
+        boolean pvp = event.getEntity() instanceof Player;
+        float steal = BloodBladeItem.inFrenzy(player) ? (pvp ? 0.35F : 0.6F) : (pvp ? 0.2F : 0.4F);
+        player.heal(event.getAmount() * steal + (com.mysticarsenal.awaken.PvpSkills.isMarkedBy(event.getEntity(), player) ? 2.0F : 0.0F));
         BloodBladeItem.feed(stack);
         ServerLevel level = (ServerLevel) player.level();
         Vec3 a = event.getEntity().getBoundingBox().getCenter();

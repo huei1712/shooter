@@ -24,8 +24,8 @@ import java.util.UUID;
 
 /** Ho den cua Kiem Hu Khong: hut quai trong 8 block vao tam, gay sat thuong, roi sup do va no. */
 public class BlackHoleEntity extends Entity {
-    public static final int LIFETIME = 70;
-    private static final double PULL_RADIUS = 9.0;
+    public static final int LIFETIME = 60;
+    private static final double PULL_RADIUS = 7.0;
 
     @Nullable
     private UUID ownerId;
@@ -49,8 +49,7 @@ public class BlackHoleEntity extends Entity {
     private List<LivingEntity> victims(double radius) {
         Player owner = owner();
         return this.level().getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(radius),
-                e -> e.isAlive() && e != owner && !(e instanceof ArmorStand) && !(e instanceof Player p && p.isCreative())
-                        && !(e instanceof TamableAnimal t && owner != null && t.isOwnedBy(owner))
+                e -> (owner != null ? com.mysticarsenal.awaken.Skills.isTarget(owner, e) : (e.isAlive() && !(e instanceof ArmorStand) && !(e instanceof Player)))
                         && e.distanceToSqr(this) <= radius * radius);
     }
 
@@ -75,14 +74,13 @@ public class BlackHoleEntity extends Entity {
             for (LivingEntity e : victims(PULL_RADIUS)) {
                 Vec3 to = c.subtract(e.position().add(0, e.getBbHeight() / 2, 0));
                 double dist = Math.max(0.5, to.length());
-                double strength = 0.12 + 0.35 * (1 - dist / PULL_RADIUS);
+                double strength = e instanceof Player ? 0.05 + 0.12 * (1 - dist / PULL_RADIUS) : 0.12 + 0.3 * (1 - dist / PULL_RADIUS);
                 Vec3 pull = to.normalize().scale(strength);
                 e.setDeltaMovement(e.getDeltaMovement().scale(0.6).add(pull));
                 e.hurtMarked = true;
                 e.resetFallDistance();
                 if (this.tickCount % 10 == 0 && dist < 3.0) {
-                    e.invulnerableTime = 0;
-                    e.hurt(this.damageSources().indirectMagic(this, owner()), 5.0F);
+                    e.hurt(this.damageSources().indirectMagic(this, owner()), 3.0F);
                 }
             }
             if (this.tickCount % 20 == 0) {
@@ -95,12 +93,12 @@ public class BlackHoleEntity extends Entity {
     }
 
     private void collapse(ServerLevel level, Vec3 c) {
-        for (LivingEntity e : victims(6.0)) {
+        for (LivingEntity e : victims(5.0)) {
             e.invulnerableTime = 0;
-            e.hurt(this.damageSources().indirectMagic(this, owner()), 22.0F);
+            e.hurt(this.damageSources().indirectMagic(this, owner()), 12.0F);
             Vec3 away = e.position().subtract(c);
             away = away.lengthSqr() < 1.0E-4 ? new Vec3(0, 1, 0) : away.normalize();
-            e.setDeltaMovement(away.x * 1.4, 0.8, away.z * 1.4);
+            e.setDeltaMovement(away.x * 1.0, 0.6, away.z * 1.0);
             e.hurtMarked = true;
         }
         level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y, c.z, 1, 0, 0, 0, 0);

@@ -70,12 +70,11 @@ public class IceArrowEntity extends AbstractArrow {
         double r = novaRadius;
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(r + 1),
                 e -> e != owner && e.isAlive() && !(e instanceof ArmorStand) && e.distanceToSqr(c) <= r * r
-                        && !(e instanceof TamableAnimal t && owner instanceof LivingEntity o && t.isOwnedBy(o))
-                        && !(owner instanceof LivingEntity o2 && o2.isAlliedTo(e)))) {
-            e.invulnerableTime = 0;
+                        && (owner instanceof net.minecraft.world.entity.player.Player pl ? com.mysticarsenal.awaken.Skills.isTarget(pl, e)
+                        : !(owner instanceof LivingEntity o2 && o2.isAlliedTo(e))))) {
             e.hurt(this.damageSources().indirectMagic(this, owner), novaDamage);
-            e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 2));
-            e.setTicksFrozen(Math.min(e.getTicksFrozen() + 160, 300));
+            e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 1));
+            e.setTicksFrozen(Math.min(e.getTicksFrozen() + 80, 300));
         }
         BlockParticleOption ice = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.PACKED_ICE.defaultBlockState());
         level.sendParticles(ice, c.x, c.y, c.z, 30, r * 0.4, 0.4, r * 0.4, 0.2);

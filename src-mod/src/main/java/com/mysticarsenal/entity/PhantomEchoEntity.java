@@ -142,14 +142,13 @@ public class PhantomEchoEntity extends Entity {
         }
         Player owner = getOwnerId() == null ? null : server.getPlayerByUUID(getOwnerId());
         target.invulnerableTime = 0;
-        target.hurt(this.damageSources().indirectMagic(this, owner), this.damage);
+        target.hurt(this.damageSources().indirectMagic(this, owner), target instanceof Player ? this.damage * 0.6F : this.damage);
         Vec3 dir = target.position().subtract(this.position()).normalize();
         target.knockback(0.4, -dir.x, -dir.z);
         // Duong chem bong ma trung ca quai dung canh muc tieu
         for (LivingEntity near : server.getEntitiesOfClass(LivingEntity.class, target.getBoundingBox().inflate(2.5),
-                e -> e != target && e.isAlive() && e instanceof net.minecraft.world.entity.monster.Enemy)) {
-            near.invulnerableTime = 0;
-            near.hurt(this.damageSources().indirectMagic(this, owner), this.damage * 0.5F);
+                e -> e != target && (owner != null ? com.mysticarsenal.awaken.Skills.isTarget(owner, e) : e instanceof net.minecraft.world.entity.monster.Enemy))) {
+            near.hurt(this.damageSources().indirectMagic(this, owner), this.damage * 0.4F);
         }
 
         Vec3 mid = target.position().add(0, target.getBbHeight() * 0.6, 0);

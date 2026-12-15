@@ -86,25 +86,37 @@ public class BloodBladeItem extends SwordItem implements MysticWeapon {
     }
 
     @Override
-    public boolean primarySkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
-        return false; // vu khi bi dong
+    public net.minecraft.world.InteractionResultHolder<ItemStack> use(net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
+            if (com.mysticarsenal.awaken.PvpSkills.bloodLunge(sp)) {
+                player.getCooldowns().addCooldown(this, Awakening.cd(stack, 140));
+            } else {
+                player.displayClientMessage(net.minecraft.network.chat.Component.translatable("msg.mysticarsenal.no_target")
+                        .withStyle(net.minecraft.ChatFormatting.GRAY), true);
+                return net.minecraft.world.InteractionResultHolder.fail(stack);
+            }
+        }
+        return net.minecraft.world.InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+    }
+
+    @Override
+    public boolean gSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        return com.mysticarsenal.awaken.PvpSkills.bloodG(player, stack);
+    }
+
+    @Override
+    public int gCooldown() {
+        return 360;
     }
 
     @Override
     public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
-        // Huyet Te: hien 30% mau hien tai, doi lai 10 giay sat thuong x2 va hut mau 80%
-        net.minecraft.server.level.ServerLevel level = player.serverLevel();
-        if (player.getHealth() > 4.0F) player.hurt(player.damageSources().magic(), player.getHealth() * 0.3F);
-        player.getPersistentData().putLong(FRENZY_TAG, level.getGameTime() + 200);
-        level.sendParticles(net.minecraft.core.particles.ParticleTypes.DAMAGE_INDICATOR, player.getX(), player.getY(1.0), player.getZ(), 20, 0.5, 0.8, 0.5, 0.1);
-        level.sendParticles(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.8F, 0.0F, 0.05F), 2.0F),
-                player.getX(), player.getY(1.0), player.getZ(), 60, 0.8, 1.0, 0.8, 0.0);
-        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.WARDEN_HEARTBEAT, net.minecraft.sounds.SoundSource.PLAYERS, 2.0F, 0.7F);
-        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.WITHER_SPAWN, net.minecraft.sounds.SoundSource.PLAYERS, 0.4F, 1.8F);
+        com.mysticarsenal.awaken.PvpSkills.bloodR(player, stack);
     }
 
     @Override
     public int awakenedCooldown() {
-        return 500;
+        return 900;
     }
 }

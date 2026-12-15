@@ -43,7 +43,7 @@ import java.util.List;
 public class GravityHammerItem extends Item implements MysticWeapon {
     public static final int FULL_CHARGE = 20;
     public static final int MAX_HOVER = 40;
-    public static final int COOLDOWN = 35;
+    public static final int COOLDOWN = 80;
     public static final String SLAM_TAG = "mysticarsenal_slam";
 
     private final Multimap<Attribute, AttributeModifier> modifiers;
@@ -157,16 +157,13 @@ public class GravityHammerItem extends Item implements MysticWeapon {
      * @param fallBonus do cao da roi (block)
      */
     public static void slam(ServerLevel level, Player player, float charge, float fallBonus) {
-        float radius = 4.0F + charge * 3.0F + Math.min(fallBonus, 25F) * 0.15F;
-        float damage = 8.0F + charge * 14.0F + Math.min(fallBonus, 40F) * 1.2F;
+        float radius = 3.5F + charge * 2.0F + Math.min(fallBonus, 20F) * 0.1F;
+        float damage = 4.0F + charge * 8.0F + Math.min(fallBonus, 20F) * 0.3F;
         Vec3 center = player.position();
 
         List<LivingEntity> victims = level.getEntitiesOfClass(LivingEntity.class,
                 player.getBoundingBox().inflate(radius, 2.5, radius),
-                e -> e != player && e.isAlive() && !(e instanceof ArmorStand)
-                        && !(e instanceof TamableAnimal t && t.isOwnedBy(player))
-                        && !player.isAlliedTo(e)
-                        && e.distanceToSqr(center) <= radius * radius);
+                e -> com.mysticarsenal.awaken.Skills.isTarget(player, e) && e.distanceToSqr(center) <= radius * radius);
 
         for (LivingEntity e : victims) {
             double dist = Math.sqrt(e.distanceToSqr(center));
@@ -174,7 +171,7 @@ public class GravityHammerItem extends Item implements MysticWeapon {
             e.hurt(player.damageSources().playerAttack(player), damage * falloff);
             Vec3 away = new Vec3(e.getX() - center.x, 0, e.getZ() - center.z);
             away = away.lengthSqr() < 1.0E-4 ? Vec3.ZERO : away.normalize();
-            e.setDeltaMovement(away.x * 0.5, 0.75 + charge * 0.45, away.z * 0.5);
+            e.setDeltaMovement(away.x * 0.5, 0.5 + charge * 0.3, away.z * 0.5);
             e.hurtMarked = true;
             e.hasImpulse = true;
         }
@@ -218,21 +215,22 @@ public class GravityHammerItem extends Item implements MysticWeapon {
     }
 
     @Override
+    public boolean gSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        return com.mysticarsenal.awaken.PvpSkills.hammerG(player, stack);
+    }
+
+    @Override
+    public int gCooldown() {
+        return 200;
+    }
+
+    @Override
     public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
-        // Sup Do Trong Luc: hut moi ke dich trong 14 block ve phia ban roi tu dong dap xuong
-        net.minecraft.server.level.ServerLevel level = player.serverLevel();
-        for (net.minecraft.world.entity.LivingEntity e : com.mysticarsenal.awaken.Skills.enemies(player, 14)) {
-            net.minecraft.world.phys.Vec3 to = player.position().subtract(e.position());
-            e.setDeltaMovement(to.normalize().scale(Math.min(2.2, to.length() * 0.18)).add(0, 0.35, 0));
-            e.hurtMarked = true;
-        }
-        level.sendParticles(net.minecraft.core.particles.ParticleTypes.REVERSE_PORTAL, player.getX(), player.getY(1.0), player.getZ(), 200, 7, 1.5, 7, 0.0);
-        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.WARDEN_SONIC_CHARGE, net.minecraft.sounds.SoundSource.PLAYERS, 1.2F, 1.2F);
-        com.mysticarsenal.awaken.Skills.later(14, () -> { if (player.isAlive()) slam(player.serverLevel(), player, 1.0F, 16.0F); });
+        com.mysticarsenal.awaken.PvpSkills.hammerR(player, stack);
     }
 
     @Override
     public int awakenedCooldown() {
-        return 400;
+        return 700;
     }
 }

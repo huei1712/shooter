@@ -58,27 +58,37 @@ public class PhantomBladeItem extends SwordItem implements MysticWeapon {
     }
 
     @Override
-    public boolean primarySkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
-        return false; // vu khi bi dong
+    public net.minecraft.world.InteractionResultHolder<ItemStack> use(net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
+            if (com.mysticarsenal.awaken.PvpSkills.shadowStep(sp)) {
+                player.getCooldowns().addCooldown(this, Awakening.cd(stack, 160));
+            } else {
+                player.displayClientMessage(net.minecraft.network.chat.Component.translatable("msg.mysticarsenal.no_target")
+                        .withStyle(net.minecraft.ChatFormatting.GRAY), true);
+                return net.minecraft.world.InteractionResultHolder.fail(stack);
+            }
+        }
+        return net.minecraft.world.InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+    }
+
+    @Override
+    public boolean gSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        return com.mysticarsenal.awaken.PvpSkills.phantomG(player, stack);
+    }
+
+    @Override
+    public int gCooldown() {
+        return 280;
     }
 
     @Override
     public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
-        // Bong Ma Phan Than: 6 bong ma hien sau lung 6 ke dich gan nhat va cung chem
-        net.minecraft.server.level.ServerLevel level = player.serverLevel();
-        float dmg = (getDamage() + 1.0F) * 1.5F;
-        int n = 0;
-        for (net.minecraft.world.entity.LivingEntity t : com.mysticarsenal.awaken.Skills.enemies(player, 14)) {
-            if (n++ >= 6) break;
-            net.minecraft.world.phys.Vec3 back = t.position().subtract(player.position()).multiply(1, 0, 1).normalize().scale(1.6);
-            level.addFreshEntity(new com.mysticarsenal.entity.PhantomEchoEntity(level, player, t, stack.copyWithCount(1), dmg, t.position().add(back)));
-        }
-        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.WITHER_AMBIENT, net.minecraft.sounds.SoundSource.PLAYERS, 0.6F, 1.6F);
-        level.sendParticles(net.minecraft.core.particles.ParticleTypes.SOUL, player.getX(), player.getY(1.0), player.getZ(), 30, 1.2, 0.8, 1.2, 0.05);
+        com.mysticarsenal.awaken.PvpSkills.phantomR(player, stack);
     }
 
     @Override
     public int awakenedCooldown() {
-        return 300;
+        return 600;
     }
 }

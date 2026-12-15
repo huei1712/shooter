@@ -41,11 +41,11 @@ public class TidefrostBowItem extends BowItem implements MysticWeapon {
         if (!level.isClientSide) {
             IceArrowEntity arrow = new IceArrowEntity(level, player);
             arrow.shootFromRotation(player, player.getXRot(), player.getYRot(), 0.0F, power * 3.4F, 0.6F);
-            double dmg = 6.0 + (full ? 3.0 : 0.0);
-            if (player.isInWaterOrRain()) dmg *= 1.5;
+            double dmg = 4.0 + (full ? 2.0 : 0.0);
+            if (player.isInWaterOrRain()) dmg *= 1.25;
             arrow.setBaseDamage(dmg);
             arrow.setCritArrow(full);
-            arrow.setNova(full ? 4.5F : 3.0F, full ? 14.0F : 7.0F);
+            arrow.setNova(full ? 3.5F : 2.5F, full ? 7.0F : 4.0F);
             level.addFreshEntity(arrow);
             stack.hurtAndBreak(1, player, p -> p.broadcastBreakEvent(player.getUsedItemHand()));
         }
@@ -67,26 +67,22 @@ public class TidefrostBowItem extends BowItem implements MysticWeapon {
     }
 
     @Override
+    public boolean gSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
+        return com.mysticarsenal.awaken.PvpSkills.tidefrostG(player, stack);
+    }
+
+    @Override
+    public int gCooldown() {
+        return 140;
+    }
+
+    @Override
     public void awakenedSkill(net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
-        // Mua Bang: 24 mui ten bang trut xuong cho dang nham
-        net.minecraft.server.level.ServerLevel level = player.serverLevel();
-        net.minecraft.world.phys.Vec3 target = AimUtil.aimPoint(level, player, 48);
-        for (int i = 0; i < 24; i++) {
-            int k = i;
-            com.mysticarsenal.awaken.Skills.later(i * 2, () -> {
-                com.mysticarsenal.entity.IceArrowEntity a = new com.mysticarsenal.entity.IceArrowEntity(level, player);
-                a.setPos(target.x + level.random.triangle(0, 5), target.y + 18 + level.random.nextDouble() * 4, target.z + level.random.triangle(0, 5));
-                a.shoot(level.random.triangle(0, 0.1), -1, level.random.triangle(0, 0.1), 2.6F, 0.0F);
-                a.setBaseDamage(8.0);
-                a.setNova(3.0F, 8.0F);
-                level.addFreshEntity(a);
-            });
-        }
-        level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.AMETHYST_BLOCK_RESONATE, net.minecraft.sounds.SoundSource.PLAYERS, 2.0F, 0.5F);
+        com.mysticarsenal.awaken.PvpSkills.tidefrostR(player, stack);
     }
 
     @Override
     public int awakenedCooldown() {
-        return 400;
+        return 700;
     }
 }
