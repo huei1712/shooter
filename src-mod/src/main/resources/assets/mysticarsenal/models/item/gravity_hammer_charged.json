@@ -1,0 +1,6 @@
+{
+ "parent": "mysticarsenal:item/gravity_hammer",
+ "textures": {
+  "core": "mysticarsenal:item/gravity_hammer_core_charged"
+ }
+}

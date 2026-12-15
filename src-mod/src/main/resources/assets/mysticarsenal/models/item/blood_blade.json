@@ -1,0 +1,24 @@
+{
+  "parent": "minecraft:item/handheld",
+  "loader": "forge:item_layers",
+  "textures": {
+    "layer0": "mysticarsenal:item/blood_blade",
+    "layer1": "mysticarsenal:item/blood_blade_glow"
+  },
+  "forge_data": {
+    "layers": {
+      "1": {
+        "block_light": 15,
+        "sky_light": 15
+      }
+    }
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "mysticarsenal:hungry": 1
+      },
+      "model": "mysticarsenal:item/blood_blade_hungry"
+    }
+  ]
+}

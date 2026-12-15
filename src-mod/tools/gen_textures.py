@@ -1,13 +1,13 @@
 """Sinh texture pixel-art cho mod Huyen Binh.
 
 Chay:  python3 tools/gen_textures.py
-Ket qua ghi vao src/main/resources/assets/huyenbinh/textures/
+Ket qua ghi vao src/main/resources/assets/mysticarsenal/textures/
 """
 import math
 import os
 from PIL import Image
 
-ROOT = os.path.join(os.path.dirname(__file__), '..', 'src', 'main', 'resources', 'assets', 'huyenbinh', 'textures')
+ROOT = os.path.join(os.path.dirname(__file__), '..', 'src', 'main', 'resources', 'assets', 'mysticarsenal', 'textures')
 ITEM = os.path.join(ROOT, 'item')
 ENTITY = os.path.join(ROOT, 'entity')
 os.makedirs(ITEM, exist_ok=True)
@@ -534,6 +534,139 @@ def thunder_spear():
     sp.save(os.path.join(ITEM, 'thunder_spear_spark.png'))
 
 
+# ---------------------------------------------------------------- Kiem Hu Khong
+def void_blade():
+    c = Canvas(32)
+    ox, oy = 9.0, 23.0
+    stars = {(14, 16), (18, 12), (22, 9), (16, 13), (25, 6), (20, 11), (12, 18), (23, 7)}
+    for y in range(32):
+        for x in range(32):
+            s, t = diag_coords(x, y, ox, oy)
+            k = round(t * SQ2)
+            at = abs(t)
+            if 1.0 <= s <= 27.8:
+                hw = 3 if s < 21 else (2 if s < 24 else (1 if s < 26.4 else 0))
+                jag = 0
+                if -hw - jag <= k <= hw + jag:
+                    if abs(k) >= hw:
+                        c.set(x, y, (200, 120, 255) if k < 0 else (120, 50, 200), glow=k < 0 and jag == 0)
+                    elif (x, y) in stars or (abs(k) <= 1 and (x * 7 + y * 3) % 11 == 0):
+                        c.set(x, y, (255, 240, 255), glow=True)
+                    elif k == 0:
+                        c.set(x, y, (40, 14, 70))
+                    else:
+                        c.set(x, y, (16, 8, 30) if k < 0 else (8, 4, 16))
+                    continue
+            # chuoi gai
+            if at <= 6.5 and -1.0 <= s <= 0.8 + 0.5 * at and (at < 2 or int(at * 2) % 2 == 0):
+                if at < 1.1 and -0.5 < s < 1.0:
+                    c.set(x, y, (230, 140, 255), glow=True)
+                else:
+                    c.set(x, y, (70, 40, 110) if t < 0 else (40, 20, 70))
+                continue
+            if -7.4 <= s < -1.0 and at <= 1.05:
+                c.set(x, y, (60, 30, 90) if int((s + 8) * SQ2) % 2 else (25, 12, 40))
+                continue
+            if abs(s + 8.9) + at <= 1.9:
+                c.set(x, y, (200, 110, 255), glow=True)
+    c.outline((6, 0, 14))
+    for (x, y, a) in [(28, 2, 150), (26, 9, 110), (21, 5, 120), (29, 7, 90)]:
+        if (x, y) not in c.px:
+            c.px[(x, y)] = (220, 170, 255, a); c.glow[(x, y)] = (220, 170, 255, a)
+    c.image().save(os.path.join(ITEM, 'void_blade.png'))
+    c.image(glow_only=True).save(os.path.join(ITEM, 'void_blade_glow.png'))
+
+
+# ---------------------------------------------------------------- Long Nha Dao (katana)
+def dragon_fang():
+    c = Canvas(32)
+    ox, oy = 8.0, 24.0
+    for y in range(32):
+        for x in range(32):
+            s, t = diag_coords(x, y, ox, oy)
+            tc = t + 0.012 * max(0.0, s - 1) ** 2 * 0.9 - 0.0  # cong nhe
+            k = round(tc * SQ2)
+            at = abs(t)
+            if 1.0 <= s <= 27.5:
+                hw = 2 if s < 23 else (1 if s < 26 else 0)
+                if -hw <= k <= hw - (1 if s > 3 else 0):
+                    f = (s - 1) / 26.5
+                    if k == -hw:
+                        c.set(x, y, lerp((255, 200, 90), (255, 240, 170), f), glow=True)     # luoi sac boc lua
+                    elif k == -hw + 1 and int(s * 1.6) % 3 != 0:
+                        c.set(x, y, lerp((255, 110, 40), (255, 160, 60), f), glow=True)      # van hamon lua
+                    elif k >= hw - 1:
+                        c.set(x, y, (70, 14, 14))                                           # song dao
+                    else:
+                        c.set(x, y, lerp((190, 40, 30), (150, 26, 22), f))
+                    continue
+            # tsuba tron vang
+            if -0.9 <= s <= 1.0 and at <= 2.3:
+                c.set(x, y, (255, 205, 90) if t < 0 else (190, 130, 40))
+                continue
+            # can dai boc den-do
+            if -10.5 <= s < -0.9 and at <= 1.05:
+                diamond = int((s + 11) * SQ2) % 3 == 1 and at < 0.6
+                c.set(x, y, (210, 40, 40) if diamond else (24, 18, 22))
+                continue
+            if -12.0 <= s < -10.5 and at <= 1.1:
+                c.set(x, y, (255, 205, 90))
+    c.outline((22, 4, 4))
+    c.image().save(os.path.join(ITEM, 'dragon_fang.png'))
+    c.image(glow_only=True).save(os.path.join(ITEM, 'dragon_fang_glow.png'))
+
+
+# ---------------------------------------------------------------- Quyen Truong Sao Bang
+def starfall_scepter():
+    c = Canvas(32)
+    A, B = (4.5, 29.5), (19.5, 13.5)
+    for y in range(32):
+        for x in range(32):
+            d, f = seg_dist(x + 0.5, y + 0.5, *A, *B)
+            if d <= 1.0:
+                band = int(f * 24) % 5 == 0
+                c.set(x, y, (60, 30, 90) if band else ((255, 215, 110) if (x + y) % 2 == 0 else (215, 160, 60)))
+    # Nguyet nang do ngoi sao
+    cx, cy = 22.5, 9.5
+    for y in range(32):
+        for x in range(32):
+            px, py = x + 0.5, y + 0.5
+            r = math.hypot(px - cx, py - cy)
+            ang = math.degrees(math.atan2(py - cy, px - cx))
+            if 6.2 <= r <= 7.6 and (45 < ang < 225 or ang < -170):
+                c.set(x, y, (240, 190, 80) if r < 6.9 else (170, 110, 40))
+    # Ngoi sao 4 canh
+    R = 6.5
+    for y in range(32):
+        for x in range(32):
+            dx, dy = abs(x + 0.5 - cx), abs(y + 0.5 - cy)
+            if math.sqrt(dx) + math.sqrt(dy) <= math.sqrt(R):
+                rr = math.hypot(dx, dy) / R
+                c.set(x, y, lerp((255, 255, 240), (255, 190, 70), rr * 1.3) if rr > 0.18 else (190, 250, 255), glow=True)
+    for (x, y) in [(14, 4), (28, 16), (29, 3)]:
+        c.set(x, y, (140, 230, 255), glow=True)
+    c.outline((40, 20, 10))
+    c.image().save(os.path.join(ITEM, 'starfall_scepter.png'))
+    c.image(glow_only=True).save(os.path.join(ITEM, 'starfall_scepter_glow.png'))
+
+
+def black_hole():
+    core = Image.new('RGBA', (16, 16))
+    shell = Image.new('RGBA', (16, 16))
+    for y in range(16):
+        for x in range(16):
+            n = ((x * 7 + y * 13 + x * y) % 5)
+            core.putpixel((x, y), (6 + n, 2, 12 + n * 2, 255))
+            e = min(x, y, 15 - x, 15 - y)
+            a = 200 if e == 0 else (140 if e == 1 else 40)
+            col = (190, 90, 255) if e <= 1 else (90, 30, 160)
+            if (x + y) % 5 == 0 and e > 1:
+                col, a = (230, 180, 255), 120
+            shell.putpixel((x, y), col + (a,))
+    core.save(os.path.join(ENTITY, 'black_hole_core.png'))
+    shell.save(os.path.join(ENTITY, 'black_hole_shell.png'))
+
+
 if __name__ == '__main__':
     phantom_blade()
     for st in (-1, 0, 1, 2):
@@ -545,4 +678,8 @@ if __name__ == '__main__':
     blood_blade(False)
     blood_blade(True)
     thunder_spear()
+    void_blade()
+    dragon_fang()
+    starfall_scepter()
+    black_hole()
     print('done')
